@@ -10,6 +10,7 @@ from tqdm import tqdm
 ROOT = Path(__file__).resolve().parents[1]
 INPUT_FILE = ROOT / "data/intermediate/dmc_index.csv"
 OUTPUT_DIR = ROOT / "data/raw/dmc_reports"
+START_DATE = "2020-01-01"
 
 HEADERS = {
     "User-Agent": (
@@ -37,8 +38,12 @@ def main():
 
     df = pd.read_csv(INPUT_FILE)
 
+    # 2018-2019 reports were deliberately deleted; don't fetch them again
+    report_date = pd.to_datetime(df["date"], errors="coerce")
+
     df = df[
         df["download_url"].notna()
+        & (report_date >= START_DATE)
     ].copy()
 
     for _, row in tqdm(
