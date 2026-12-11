@@ -1,7 +1,10 @@
 import pandas as pd
 
+from pathlib import Path
 
-INPUT_FILE = "../data/intermediate/flood_labels.csv"
+
+ROOT = Path(__file__).resolve().parents[1]
+INPUT_FILE = ROOT / "data/intermediate/flood_labels.csv"
 
 
 def main():
