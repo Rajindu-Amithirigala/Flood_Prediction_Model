@@ -7,8 +7,9 @@ from pathlib import Path
 from tqdm import tqdm
 
 
-INPUT_FILE = "../data/intermediate/dmc_index.csv"
-OUTPUT_DIR = Path("data/raw/dmc_reports")
+ROOT = Path(__file__).resolve().parents[1]
+INPUT_FILE = ROOT / "data/intermediate/dmc_index.csv"
+OUTPUT_DIR = ROOT / "data/raw/dmc_reports"
 
 HEADERS = {
     "User-Agent": (

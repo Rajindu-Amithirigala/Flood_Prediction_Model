@@ -3,16 +3,20 @@ import re
 import csv
 import os
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta
+from pathlib import Path
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+# Spellings match the IMERG station names in download_imerg.py
 STATION_ALIASES = {
     "n' street": "Nagalagam Street",
     "nagalagam street": "Nagalagam Street",
     "hanwella": "Hanwella",
     "glencourse": "Glencourse",
-    "kitulgala": "Kithulgala",
-    "kithulgala": "Kithulgala",
+    "kitulgala": "Kitulgala",
+    "kithulgala": "Kitulgala",
     "holombuwa": "Holombuwa",
     "deraniyagala": "Deraniyagala",
     "norwood": "Norwood",
@@ -21,6 +25,8 @@ STATION_ALIASES = {
 
 FIELDS = [
     "timestamp",
+    "timestamp_source",
+    "published",
     "date",
     "time",
     "river_basin",
@@ -45,9 +51,13 @@ def get_date_time(page_text):
         page_text
     )
 
+    # Seen in the reports: "3:30 PM", "03.30 A.M", "03.30 pm",
+    # "12:30 P.M", "12:00 Noon"
     time_m = re.search(
-        r"TIME\s*:\s*([\d]{1,2}[:.][\d]{2}\s*[AP]M)",
-        page_text
+        r"TIME\s*:\s*(\d{1,2}\s*[:.]\s*\d{2}"
+        r"(?:\s*(?:[AP]\.?\s*M\.?|Noon|Midnight))?)",
+        page_text,
+        re.IGNORECASE,
     )
 
     return (
@@ -57,27 +67,92 @@ def get_date_time(page_text):
 
 
 def parse_timestamp(date_str, time_str):
+    """Observation time printed in the PDF (Sri Lanka local time)."""
     if not date_str or not time_str:
         return None
 
-    time_str = time_str.replace(".", ":")
+    m = re.match(
+        r"(\d{1,2})\s*[:.]\s*(\d{2})\s*(.*)$",
+        time_str
+    )
 
-    for fmt in (
-        "%d-%b-%Y %I:%M %p",
-        "%d-%b-%Y %I:%M%p",
-    ):
-        try:
-            dt = datetime.strptime(
-                f"{date_str} {time_str}",
-                fmt
-            )
+    if not m:
+        return None
 
-            return dt.isoformat()
+    hour, minute = int(m.group(1)), int(m.group(2))
+    suffix = re.sub(r"[\s.]", "", m.group(3)).upper()
 
-        except ValueError:
-            continue
+    if suffix == "NOON":
+        suffix = "PM"
+    elif suffix == "MIDNIGHT":
+        suffix = "AM"
 
-    return None
+    if suffix in ("AM", "PM"):
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if suffix == "PM" else 0)
+    elif suffix or hour > 23:
+        return None
+    # no AM/PM: read as a 24-hour clock; resolve_timestamp checks it
+
+    try:
+        day = datetime.strptime(date_str, "%d-%b-%Y")
+    except ValueError:
+        return None
+
+    return day.replace(hour=hour, minute=minute)
+
+
+def published_time(fname):
+    """Publication time from the DMC index, kept in the filename
+    by download_dmc.py as YYYY-MM-DD_HH-MM_..."""
+    try:
+        return datetime.strptime(fname[:16], "%Y-%m-%d_%H-%M")
+    except ValueError:
+        return None
+
+
+# The index time is usually the observation time, sometimes a few
+# hours later, and sometimes up to an hour earlier (06:00 listed for
+# a 06:30 reading)
+MIN_PUBLISH_LAG = timedelta(hours=-1)
+MAX_PUBLISH_LAG = timedelta(hours=8)
+
+
+def resolve_timestamp(observed, published):
+    """Pick the observation time, correcting the slips that occur in
+    the PDFs: AM/PM swapped, or the date off by a day or more.
+    Returns (timestamp, source)."""
+
+    if observed is None:
+        if published is None:
+            return None, "missing"
+        return published, "publication_time"
+
+    if published is None:
+        return observed, "pdf_unverified"
+
+    same_day = datetime.combine(
+        published.date(),
+        observed.time()
+    )
+
+    candidates = [
+        (observed, "pdf"),
+        (observed - timedelta(hours=12), "pdf_ampm_fixed"),
+        (observed + timedelta(hours=12), "pdf_ampm_fixed"),
+        (observed - timedelta(hours=24), "pdf_date_fixed"),
+        (observed + timedelta(hours=24), "pdf_date_fixed"),
+        (same_day, "pdf_date_fixed"),
+        (same_day - timedelta(hours=12), "pdf_date_fixed"),
+        (same_day + timedelta(hours=12), "pdf_date_fixed"),
+    ]
+
+    for candidate, source in candidates:
+        if MIN_PUBLISH_LAG <= published - candidate <= MAX_PUBLISH_LAG:
+            return candidate, source
+
+    return observed, "pdf_unverified"
 
 def is_valid_pdf(path):
     try:
@@ -398,8 +473,6 @@ def parse_file(fpath):
 
                     rows_out.append({
 
-                        "timestamp": timestamp,
-
                         "date": date,
 
                         "time": time,
@@ -485,6 +558,24 @@ def parse_file(fpath):
         warnings.append(
             "date/time found but could not "
             f"be parsed: '{date}' '{time}'"
+        )
+
+    published = published_time(fname)
+    resolved, source = resolve_timestamp(timestamp, published)
+
+    if source not in ("pdf", "missing"):
+        warnings.append(
+            f"timestamp {source}: pdf='{date} {time}' "
+            f"published={published}"
+        )
+
+    for row in rows_out:
+        row["timestamp"] = (
+            resolved.isoformat() if resolved else None
+        )
+        row["timestamp_source"] = source
+        row["published"] = (
+            published.isoformat() if published else None
         )
 
     return rows_out, warnings
@@ -699,8 +790,8 @@ def main(
 if __name__ == "__main__":
 
     main(
-        "../data/raw/dmc_reports",
-        "../data/intermediate/water_level_files.csv",
-        "../data/intermediate/kelani_water_levels.csv",
-        "../data/intermediate/parse_log.csv"
+        ROOT / "data/raw/dmc_reports",
+        ROOT / "data/intermediate/water_level_files.csv",
+        ROOT / "data/final/kelani_water_levels.csv",
+        ROOT / "data/intermediate/parse_log.csv"
     )
