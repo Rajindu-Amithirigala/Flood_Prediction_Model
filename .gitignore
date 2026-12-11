@@ -3,3 +3,7 @@ env/
 __pycache__/
 data/
 *.pyc
+# Jupyter collaboration state and local NASA login config
+.jupyter/
+.jupyter_ystore.db
+.dodsrc

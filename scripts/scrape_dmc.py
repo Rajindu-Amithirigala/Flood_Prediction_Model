@@ -6,6 +6,7 @@ import pandas as pd
 from bs4 import BeautifulSoup
 from tqdm import tqdm
 from urllib.parse import urljoin
+from pathlib import Path
 
 
 BASE_URL = "https://www.dmc.gov.lk/index.php"
@@ -19,7 +20,8 @@ PARAMS = {
     "limit": 100,
 }
 
-OUTPUT_FILE = "../data/intermediate/dmc_index.csv"
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT_FILE = ROOT / "data/intermediate/dmc_index.csv"
 
 HEADERS = {
     "User-Agent": (
@@ -88,7 +90,7 @@ def parse_page(html: str) -> list[dict]:
 
 
 def main():
-    os.makedirs("data/intermediate", exist_ok=True)
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     all_records = []
 
