@@ -24,6 +24,7 @@ WINDOWS = {
     12: "12h",
     24: "24h",
     48: "48h",
+    168: "7d",  # antecedent wetness: how saturated the catchment is
 }
 
 STATIONS = [
@@ -130,7 +131,9 @@ def features_at(features, query_times_utc, latency=LATENCY):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(
+        description="Rolling rainfall features from IMERG station pixels"
+    )
     ap.add_argument("--imerg-dir", default=str(IMERG_DIR))
     ap.add_argument("--out", default=str(OUTPUT_FILE))
     args = ap.parse_args()
