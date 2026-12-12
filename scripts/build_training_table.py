@@ -20,6 +20,8 @@ PARSE_LOG = ROOT / "data/intermediate/parse_log.csv"
 WATER_LEVEL_FILES = ROOT / "data/intermediate/water_level_files.csv"
 PDF_DIR = ROOT / "data/raw/dmc_reports"
 UNREADABLE_CACHE = ROOT / "data/intermediate/unreadable_reports.csv"
+OCR_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
+OCR_REVIEW_FILE = ROOT / "data/intermediate/ocr_review.csv"
 OUTPUT_FILE = ROOT / "data/final/training_table.parquet"
 
 HORIZONS = [6, 12, 24]
@@ -87,6 +89,23 @@ def find_unreadable_reports():
     out = pd.DataFrame(rows).sort_values("published")
     out.to_csv(UNREADABLE_CACHE, index=False)
     return out
+
+
+def drop_ocr_read(unreadable):
+    """Reports ocr_image_reports.py read are no longer unreadable. A
+    station it could not read is simply missing from that report, which
+    the targets already treat as unknown. Byte-identical re-posts of a
+    report it read are not unreadable either."""
+    if not OCR_FILE.exists():
+        return unreadable
+    read = set(pd.read_csv(OCR_FILE)["source_file"])
+    if OCR_REVIEW_FILE.exists():
+        review = pd.read_csv(OCR_REVIEW_FILE)
+        dup = review["problem"].str.startswith("duplicate of", na=False)
+        read |= set(review.loc[dup, "file"])
+    print(f"Read by OCR: {unreadable['file'].isin(read).sum()} "
+          f"of {len(unreadable)} unreadable reports")
+    return unreadable[~unreadable["file"].isin(read)]
 
 
 # --------------------------------------------------------------------------
@@ -226,7 +245,7 @@ def main():
         labels[column] = labels[column].astype("Int64")
 
     stations = pd.read_csv(STATIONS_FILE, parse_dates=["timestamp"])
-    unreadable = find_unreadable_reports()
+    unreadable = drop_ocr_read(find_unreadable_reports())
     print(f"Unreadable water-level reports: {len(unreadable)} "
           f"{unreadable['reason'].value_counts().to_dict()}")
 

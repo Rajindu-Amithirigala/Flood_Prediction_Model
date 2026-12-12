@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 INPUT_FILE = ROOT / "data/final/kelani_water_levels.csv"
+# Kelani rows read from image-only reports (ocr_image_reports.py)
+OCR_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
 STATION_OUTPUT_FILE = ROOT / "data/intermediate/station_levels.csv"
 OUTPUT_FILE = ROOT / "data/intermediate/flood_labels.csv"
 
@@ -36,6 +38,11 @@ def clean_numeric(series):
 
 def load_station_levels():
     df = pd.read_csv(INPUT_FILE)
+    if OCR_FILE.exists():
+        ocr = pd.read_csv(OCR_FILE)
+        print(f"Adding {len(ocr)} OCR station rows from "
+              f"{ocr['source_file'].nunique()} image reports")
+        df = pd.concat([df, ocr], ignore_index=True)
 
     df["timestamp"] = pd.to_datetime(
         df["timestamp"],
