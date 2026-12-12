@@ -1,26 +1,3 @@
-"""Rolling rainfall features from IMERG Early half-hourly station pixels.
-
-Shared by training and the live pipeline, so both see identical features.
-
-Time conventions
-----------------
-* All times here are UTC and tz-naive, like the IMERG CSVs.
-* IMERG stamps each half-hour with its START time: the row at 00:00 is
-  rain that fell 00:00-00:30. We index features by the interval END,
-  so a feature at time t only uses rain that had fallen by t.
-* IMERG Early is published about 4 hours after the rain falls.
-  features_at(features, T) uses only rain that ended by T - LATENCY,
-  which is what the live system can actually see at time T.
-* DMC report times are Sri Lanka time (UTC+5:30); convert them with
-  sl_to_utc() before calling features_at().
-
-Missing data
-------------
-Missing half-hours are gaps, not zero rain: any rolling total whose
-window touches a gap is NaN, and so is the basin value when any
-station's total is NaN.
-"""
-
 import argparse
 import glob
 
