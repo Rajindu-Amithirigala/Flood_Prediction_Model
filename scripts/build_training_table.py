@@ -1,28 +1,3 @@
-"""Build the training table: one row per DMC report time.
-
-Each row answers "standing at this report, will the Kelani basin flood
-within the next 6 / 12 / 24 hours?" using only what was known then.
-
-Features (prefix = group)
-  rain_*    rolling IMERG totals, 4 h latency (rainfall_features.py)
-  river_*   station levels as % of minor flood level, their rate of
-            change, and how many stations are flooding now
-  season_*  day of year as sine / cosine
-
-Targets: flood_next_{6,12,24}h, nullable, with label_source_{N}h saying
-how each label was decided:
-  observed       a report inside the window decides it
-  assumed_gap    no flood report inside the window and the next report
-                 after it shows no flood: DMC publishes mostly when
-                 flooding is possible, so the gap is taken as calm
-  unknown_*      not knowable (gap next to a flood, missing station
-                 readings, an unreadable report, or end of data)
-
-Split: rows from 2026 are the held-out test set. Earlier rows get a
-cv_fold: one contiguous time block per flood episode, for
-leave-one-episode-out cross-validation.
-"""
-
 import numpy as np
 import pandas as pd
 import pdfplumber
