@@ -2,6 +2,7 @@
 
 For each horizon (6 / 12 / 24 h), compare:
   persistence      river level now (river_pct_max), no training
+  hanwella_level   Hanwella level now, the best single gauge, no training
   rain_threshold   basin-mean 24 h rainfall, no training
   logreg_A / B     L2 logistic regression
   hgb_A / B        shallow gradient-boosted trees
@@ -60,7 +61,17 @@ RAIN_COLS = [
     "rain_48h_basin_mean",  # multi-day event
     "rain_7d_basin_mean",   # antecedent wetness
 ]
-RIVER_COLS = ["river_pct_max", "river_rate_max"]
+# Holombuwa is first over minor flood level in 10 of 18 episode starts;
+# Hanwella and Glencourse levels were the best single onset signals.
+# Rates of change were dropped: reports are hours apart, so they are noisy
+# and lowered onset scores. Chosen on the CV data, so treat small gains
+# over the persistence baselines as optimistic.
+RIVER_COLS = [
+    "river_pct_max",
+    "river_pct_hanwella",
+    "river_pct_glencourse",
+    "river_pct_holombuwa",
+]
 
 FEATURES = {
     # no season_sin / season_cos: one sine pair has a single yearly peak,
@@ -72,8 +83,8 @@ FEATURES = {
 
 
 def logreg():
-    # median imputation plus a missing flag: river_rate is blank when
-    # there is no earlier report close enough to take a difference from
+    # median imputation plus a missing flag: a station is sometimes
+    # missing from a report
     return make_pipeline(
         SimpleImputer(strategy="median", add_indicator=True),
         StandardScaler(),
@@ -208,6 +219,7 @@ def score_rows(name, horizon, subset, y, score, groups, rng):
 def baseline_scores(data):
     return {
         "persistence": data["river_pct_max"].fillna(0),
+        "hanwella_level": data["river_pct_hanwella"].fillna(0),
         "rain_threshold": data["rain_24h_basin_mean"],
     }
 
