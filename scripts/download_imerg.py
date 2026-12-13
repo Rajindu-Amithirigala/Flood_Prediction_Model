@@ -22,10 +22,24 @@ STATIONS = {
     "Deraniyagala":     (6.9231, 80.3390),
     "Kitulgala":        (6.9903, 80.4139),
     "Norwood":          (6.8356, 80.6147),
+    # Kalu Ganga (Magura has no coordinates in the reports)
+    "Putupaula":        (6.6144, 80.0623),
+    "Ellagawa":         (6.7317, 80.2178),
+    "Ratnapura":        (6.6787, 80.3972),
+    "Kalawellawa":      (6.6306, 80.1605),
+    # Nilwala Ganga (Thalgahagoda has no coordinates in the reports)
+    "Panadugama":       (6.1333, 80.4833),
+    "Pitabeddara":      (6.2134, 80.4763),
+    "Urawa":            (6.2366, 80.5717),
+    # Gin Ganga
+    "Baddegama":        (6.1736, 80.1759),
+    "Thawalama":        (6.3426, 80.3320),
+    # Attanagalu Oya
+    "Dunamale":         (7.1167, 80.0818),
 }
  
-# small box around the basin, only used to narrow the catalogue search
-BBOX = (79.7, 6.7, 80.8, 7.3)  # west, south, east, north
+# small box around the basins, only used to narrow the catalogue search
+BBOX = (79.7, 5.9, 80.8, 7.3)  # west, south, east, north
  
 # retries per granule, parallel workers
 RETRIES = 3
@@ -51,7 +65,7 @@ def extract_point_values(ds, stations=STATIONS):
  
  
 def read_one_granule(granule):
-    """Open one granule remotely, read the 7 pixels, close it."""
+    """Open one granule remotely, read the station pixels, close it."""
     import earthaccess
     import xarray as xr
  

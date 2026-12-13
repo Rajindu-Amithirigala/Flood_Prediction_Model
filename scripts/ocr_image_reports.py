@@ -1,14 +1,15 @@
-"""Read the Kelani rows from DMC water-level reports that are images.
+"""Read the station rows from DMC water-level reports that are images.
 
 About 300 reports (mostly Aug 2024 - Jun 2025) were published as JPEG or
 PNG files with a .pdf name, and a few as scanned PDFs, so the PDF parser
-cannot read them. They use the same Irrigation Department table, with
-the seven Kelani stations always first. This script runs OCR on the top
-of each page, places every word in a column by its position under the
-header, and writes rows in the same format as kelani_water_levels.csv.
+cannot read them. They use the same Irrigation Department table. This
+script runs OCR on each page, places every word in a column by its
+position under the header, and writes rows for the stations the parser
+keeps (STATION_BASIN) in the same format as water_levels.csv.
 
 Every row is checked before it is kept:
-  - the station's thresholds must be ones it has used in the PDF reports
+  - the station's thresholds must be ones it has used at least
+    MIN_THRESHOLD_USES times in the PDF reports
   - the current water level must read as a number with a decimal point,
     less than MAX_JUMP from the earlier reading when that one is readable
   - the printed remark (Normal / Alert / Minor Flood / Major Flood) must
@@ -36,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_water_level_dataset import (  # noqa: E402
     FIELDS,
     STATION_ALIASES,
+    STATION_BASIN,
     parse_timestamp,
     published_time,
     resolve_timestamp,
@@ -45,32 +47,24 @@ from build_water_level_dataset import (  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_DIR = ROOT / "data/raw/dmc_reports"
 UNREADABLE_FILE = ROOT / "data/intermediate/unreadable_reports.csv"
-CACHE_DIR = ROOT / "data/intermediate/ocr_cache"
+PDF_LEVELS_FILE = ROOT / "data/final/water_levels.csv"
+CACHE_DIR = ROOT / "data/intermediate/ocr_cache_fullpage"
+# earlier pass over the top of the page only (Kelani rows); used for a
+# station the full-page pass misses, when it exists
+FALLBACK_CACHE_DIR = ROOT / "data/intermediate/ocr_cache"
 OUTPUT_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
 REVIEW_FILE = ROOT / "data/intermediate/ocr_review.csv"
 
-# the header and the seven Kelani rows sit in the top half of the page
-# (Aug 2024 reports have a large top margin)
-TOP_FRACTION = 0.55
+# whole page: Attanagalu Oya is the last row of the table
+TOP_FRACTION = 1.0
 # small images are enlarged first; OCR misses decimal points otherwise
 MIN_WIDTH = 2400
 
-KELANI = [
-    "Nagalagam Street", "Hanwella", "Glencourse", "Kitulgala",
-    "Holombuwa", "Deraniyagala", "Norwood",
-]
-UNITS = {s: ("ft" if s == "Nagalagam Street" else "m") for s in KELANI}
+STATIONS = list(STATION_BASIN)
 
-# (alert, minor, major) each station has used in the PDF reports
-KNOWN_THRESHOLDS = {
-    "Nagalagam Street": {(4.0, 5.0, 7.0)},
-    "Hanwella": {(7.0, 8.0, 10.0), (6.5, 7.5, 9.5)},
-    "Glencourse": {(15.0, 16.5, 19.0), (15.0, 15.5, 19.0)},
-    "Kitulgala": {(3.0, 4.0, 6.0)},
-    "Holombuwa": {(3.0, 3.4, 5.0), (3.0, 4.0, 6.0)},
-    "Deraniyagala": {(4.8, 5.8, 6.4), (4.8, 5.8, 7.0)},
-    "Norwood": {(1.5, 3.0, 4.5), (1.5, 2.0, 2.15)},
-}
+# a threshold set seen fewer times than this in the PDFs is more likely
+# a typo than a real change
+MIN_THRESHOLD_USES = 5
 
 SQUASHED_ALIASES = {
     re.sub(r"[^a-z]", "", k): v for k, v in STATION_ALIASES.items()
@@ -87,6 +81,26 @@ TRIBUTARY_STATIONS = {
 MAX_JUMP = 3.0
 
 NUMBER_COLUMNS = ["alert", "minor", "major", "prev", "curr", "rain"]
+
+
+def pdf_reference():
+    """Units and (alert, minor, major) sets each station has used in the
+    PDF reports, as printed (Nagalagam Street in feet)."""
+    pdf = pd.read_csv(PDF_LEVELS_FILE)
+    cols = ["alert_level", "minor_flood_level", "major_flood_level"]
+    for c in cols:
+        pdf[c] = pd.to_numeric(pdf[c], errors="coerce")
+    pdf = pdf.dropna(subset=cols)
+    counts = pdf.groupby(["station", *cols]).size()
+    counts = counts[counts >= MIN_THRESHOLD_USES].reset_index()
+    thresholds = {
+        st: set(map(tuple, g[cols].to_numpy()))
+        for st, g in counts.groupby("station")
+    }
+    units = pdf.groupby("station")["unit"].agg(
+        lambda u: u.str.strip().str.lower().mode().iat[0]
+    ).to_dict()
+    return units, thresholds
 
 
 # --------------------------------------------------------------------------
@@ -236,10 +250,14 @@ def parse_rows(boxes):
     for name, box in match_names(boxes, TRIBUTARY_STATIONS).items():
         stations.setdefault(name, box)
 
+    # tolerance from the typical text height on the page, not the name
+    # box: a two-line name ("Kalawellawa / (Millakanda)") sits ~half a
+    # line above the middle of its row
+    text_height = np.median([b[3] - b[1] for b in boxes])
     rows = {}
     for name, sbox in stations.items():
         _, y = centre(sbox)
-        height = sbox[3] - sbox[1]
+        height = max(sbox[3] - sbox[1], 0.7 * text_height)
         cells = {}
         for b in boxes:
             bx, by = centre(b)
@@ -253,6 +271,9 @@ def parse_rows(boxes):
     return rows, None
 
 
+STATUSES = ["Normal", "Alert", "Minor Flood", "Major Flood"]
+
+
 def status(level, alert, minor, major):
     if level >= major:
         return "Major Flood"
@@ -263,7 +284,7 @@ def status(level, alert, minor, major):
     return "Normal"
 
 
-def check_row(name, cells):
+def check_row(name, cells, known_thresholds):
     """Parsed numbers and a list of problems (empty = accepted)."""
     values = {k: parse_number(cells.get(k, "")) for k in NUMBER_COLUMNS}
     problems = []
@@ -276,7 +297,7 @@ def check_row(name, cells):
         return values, problems
 
     thresholds = (values["alert"], values["minor"], values["major"])
-    if thresholds not in KNOWN_THRESHOLDS[name]:
+    if thresholds not in known_thresholds.get(name, set()):
         problems.append(f"unknown thresholds {thresholds}")
 
     if values["prev"] is not None and abs(values["curr"] - values["prev"]) > MAX_JUMP:
@@ -284,13 +305,18 @@ def check_row(name, cells):
 
     remark = cells.get("remarks", "").strip()
     expected = status(values["curr"], *thresholds)
-    if squash(remark) and squash(remark) != squash(expected):
+    # tolerate OCR misspellings ("Minor Flond", "Norma!"); a remark that
+    # matches no status at all is treated as unreadable
+    read_as = difflib.get_close_matches(
+        squash(remark), [squash(s) for s in STATUSES], n=1, cutoff=0.75
+    )
+    if read_as and read_as[0] != squash(expected):
         problems.append(f"remark {remark!r} but level says {expected!r}")
 
     return values, problems
 
 
-def read_report(boxes, fname):
+def read_report(boxes, fname, units, known_thresholds):
     date_str = clean_date(find_header_value(boxes, "date"))
     time_str = find_header_value(boxes, "time")
     observed = parse_timestamp(date_str, time_str)
@@ -302,12 +328,12 @@ def read_report(boxes, fname):
         return [], [{"file": fname, "station": None, "problem": error}]
 
     kept, review = [], []
-    for name in KELANI:
+    for name in STATIONS:
         if name not in rows:
             review.append({"file": fname, "station": name,
                            "problem": "station row not found"})
             continue
-        values, problems = check_row(name, rows[name])
+        values, problems = check_row(name, rows[name], known_thresholds)
         if problems:
             review.append({"file": fname, "station": name,
                            "problem": "; ".join(problems),
@@ -319,10 +345,11 @@ def read_report(boxes, fname):
             "published": published.isoformat() if published else None,
             "date": date_str,
             "time": time_str,
-            "river_basin": "Kelani Ganga (RB 01)",
+            "river_basin": STATION_BASIN[name],
+            "basin": STATION_BASIN[name],
             "tributary": None,
             "station": name,
-            "unit": UNITS[name],
+            "unit": units[name],
             "alert_level": values["alert"],
             "minor_flood_level": values["minor"],
             "major_flood_level": values["major"],
@@ -356,6 +383,7 @@ def main():
 
     from rapidocr_onnxruntime import RapidOCR
     engine = RapidOCR()
+    units, known_thresholds = pdf_reference()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     files = args.files or image_report_files()
@@ -381,7 +409,16 @@ def main():
             review.append({"file": fname, "station": None,
                            "problem": f"could not open: {type(e).__name__}"})
             continue
-        rows, problems = read_report(boxes, fname)
+        rows, problems = read_report(boxes, fname, units, known_thresholds)
+        fallback = FALLBACK_CACHE_DIR / (fname + ".json")
+        missed = {p["station"] for p in problems if p["station"]}
+        if missed and fallback.exists():
+            more, _ = read_report(json.loads(fallback.read_text()), fname,
+                                  units, known_thresholds)
+            more = [r for r in more if r["station"] in missed]
+            got = {r["station"] for r in more}
+            rows += more
+            problems = [p for p in problems if p["station"] not in got]
         kept += rows
         review += problems
         if i % 25 == 0:
@@ -395,7 +432,9 @@ def main():
 
     n_files = out["source_file"].nunique()
     print(f"Files: {len(files)}, with at least one station read: {n_files}")
-    print(f"Station rows kept: {len(out)} of {7 * len(files)}")
+    print(f"Station rows kept: {len(out)} of {len(STATIONS) * len(files)}")
+    print(out.groupby("basin")["source_file"].agg(["size", "nunique"])
+          .rename(columns={"size": "rows", "nunique": "files"}).to_string())
     print(f"Rows sent to review: {len(review)} -> {REVIEW_FILE.relative_to(ROOT)}")
     print(out["timestamp_source"].value_counts().to_string())
 
