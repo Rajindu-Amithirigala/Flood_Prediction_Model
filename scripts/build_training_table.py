@@ -98,7 +98,11 @@ def drop_ocr_read(unreadable):
     report it read are not unreadable either."""
     if not OCR_FILE.exists():
         return unreadable
-    read = set(pd.read_csv(OCR_FILE)["source_file"])
+    ocr = pd.read_csv(OCR_FILE)
+    # only Kelani rows make a report readable for the Kelani labels
+    if "basin" in ocr:
+        ocr = ocr[ocr["basin"] == "Kelani Ganga"]
+    read = set(ocr["source_file"])
     if OCR_REVIEW_FILE.exists():
         review = pd.read_csv(OCR_REVIEW_FILE)
         dup = review["problem"].str.startswith("duplicate of", na=False)
