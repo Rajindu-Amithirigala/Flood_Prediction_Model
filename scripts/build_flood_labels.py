@@ -5,12 +5,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-INPUT_FILE = ROOT / "data/final/kelani_water_levels.csv"
+INPUT_FILE = ROOT / "data/final/water_levels.csv"
 # Kelani rows read from image-only reports (ocr_image_reports.py)
 OCR_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
 STATION_OUTPUT_FILE = ROOT / "data/intermediate/station_levels.csv"
 OUTPUT_FILE = ROOT / "data/intermediate/flood_labels.csv"
 
+# the parser also keeps the Kalu, Nilwala, Gin and Attanagalu stations;
+# labels are still Kelani-only until the table is built per basin
+BASIN = "Kelani Ganga"
 N_STATIONS = 7
 FEET_TO_METRES = 0.3048
 
@@ -43,6 +46,7 @@ def load_station_levels():
         print(f"Adding {len(ocr)} OCR station rows from "
               f"{ocr['source_file'].nunique()} image reports")
         df = pd.concat([df, ocr], ignore_index=True)
+    df = df[df["basin"] == BASIN].copy()
 
     df["timestamp"] = pd.to_datetime(
         df["timestamp"],

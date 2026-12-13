@@ -20,7 +20,52 @@ STATION_ALIASES = {
     "holombuwa": "Holombuwa",
     "deraniyagala": "Deraniyagala",
     "norwood": "Norwood",
+    # Kalu Ganga
+    "putupaula": "Putupaula",
+    "ellagawa": "Ellagawa",
+    "ratnapura": "Ratnapura",
+    "rathnapura": "Ratnapura",
+    "magura": "Magura",
+    "kalawellawa (millakanda)": "Kalawellawa",
+    "kalawellawa": "Kalawellawa",
+    "millakanda": "Kalawellawa",
+    # Nilwala Ganga
+    "thalgahagoda": "Thalgahagoda",
+    "panadugama": "Panadugama",
+    "pitabeddara": "Pitabeddara",
+    "urawa": "Urawa",
+    # Gin Ganga
+    "baddegama": "Baddegama",
+    "thawalama": "Thawalama",
+    "tawalama": "Thawalama",
+    # Attanagalu Oya
+    "dunamale": "Dunamale",
 }
+
+# Southwest wet-zone basins kept by the parser: same monsoons as the
+# Kelani, and together about 7x its flood episodes
+STATION_BASIN = {
+    "Nagalagam Street": "Kelani Ganga",
+    "Hanwella": "Kelani Ganga",
+    "Glencourse": "Kelani Ganga",
+    "Kitulgala": "Kelani Ganga",
+    "Holombuwa": "Kelani Ganga",
+    "Deraniyagala": "Kelani Ganga",
+    "Norwood": "Kelani Ganga",
+    "Putupaula": "Kalu Ganga",
+    "Ellagawa": "Kalu Ganga",
+    "Ratnapura": "Kalu Ganga",
+    "Magura": "Kalu Ganga",
+    "Kalawellawa": "Kalu Ganga",
+    "Thalgahagoda": "Nilwala Ganga",
+    "Panadugama": "Nilwala Ganga",
+    "Pitabeddara": "Nilwala Ganga",
+    "Urawa": "Nilwala Ganga",
+    "Baddegama": "Gin Ganga",
+    "Thawalama": "Gin Ganga",
+    "Dunamale": "Attanagalu Oya",
+}
+KELANI = "Kelani Ganga"
 
 
 FIELDS = [
@@ -30,6 +75,7 @@ FIELDS = [
     "date",
     "time",
     "river_basin",
+    "basin",
     "tributary",
     "station",
     "unit",
@@ -479,6 +525,8 @@ def parse_file(fpath):
 
                         "river_basin": river_basin,
 
+                        "basin": STATION_BASIN[station],
+
                         "tributary": get_cell(
                             row,
                             column_map,
@@ -699,7 +747,9 @@ def main(
 
                 ok_count += 1
 
-            if not rows:
+            # kept as "Kelani": build_training_table.py finds the
+            # unreadable Kelani reports through this message
+            if not any(r["basin"] == KELANI for r in rows):
 
                 log_entries.append({
                     "file": fname,
@@ -774,8 +824,8 @@ def main(
     )
 
     print(
-        f"Total Kelani station rows extracted: "
-        f"{len(all_rows)}"
+        f"Total station rows extracted: {len(all_rows)} "
+        f"({sum(r['basin'] == KELANI for r in all_rows)} Kelani)"
     )
 
     print(
@@ -792,6 +842,6 @@ if __name__ == "__main__":
     main(
         ROOT / "data/raw/dmc_reports",
         ROOT / "data/intermediate/water_level_files.csv",
-        ROOT / "data/final/kelani_water_levels.csv",
+        ROOT / "data/final/water_levels.csv",
         ROOT / "data/intermediate/parse_log.csv"
     )
