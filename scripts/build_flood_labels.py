@@ -2,19 +2,20 @@ import pandas as pd
 
 from pathlib import Path
 
+from build_water_level_dataset import STATION_BASIN
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
 INPUT_FILE = ROOT / "data/final/water_levels.csv"
-# Kelani rows read from image-only reports (ocr_image_reports.py)
+# rows read from image-only reports (ocr_image_reports.py)
 OCR_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
 STATION_OUTPUT_FILE = ROOT / "data/intermediate/station_levels.csv"
 OUTPUT_FILE = ROOT / "data/intermediate/flood_labels.csv"
 
-# the parser also keeps the Kalu, Nilwala, Gin and Attanagalu stations;
-# labels are still Kelani-only until the table is built per basin
-BASIN = "Kelani Ganga"
-N_STATIONS = 7
+# stations each basin's reports list; a basin is "not flooding" only
+# when all of them reported
+N_STATIONS = pd.Series(STATION_BASIN).value_counts().to_dict()
 FEET_TO_METRES = 0.3048
 
 LEVEL_COLUMNS = [
@@ -46,7 +47,7 @@ def load_station_levels():
         print(f"Adding {len(ocr)} OCR station rows from "
               f"{ocr['source_file'].nunique()} image reports")
         df = pd.concat([df, ocr], ignore_index=True)
-    df = df[df["basin"] == BASIN].copy()
+    df = df[df["basin"].isin(N_STATIONS)].copy()
 
     df["timestamp"] = pd.to_datetime(
         df["timestamp"],
@@ -105,28 +106,33 @@ def load_station_levels():
     return df
 
 
-def basin_label(station_flags, n_reported):
+def basin_label(station_flags, n_reported, n_stations):
     """1 if any station floods, 0 only if every station reported and
     none floods, unknown otherwise."""
     any_flood = station_flags.fillna(0).astype(int).max()
     if any_flood == 1:
         return 1
-    if n_reported == N_STATIONS:
+    if n_reported == n_stations:
         return 0
     return pd.NA
 
 
 def build_basin_labels(df):
+    """One row per (basin, report time)."""
     rows = []
 
-    for timestamp, group in df.groupby("timestamp"):
+    for (basin, timestamp), group in df.groupby(["basin", "timestamp"]):
         n_reported = int(group["flood_now"].notna().sum())
+        n_stations = N_STATIONS[basin]
 
         rows.append({
+            "basin": basin,
             "timestamp": timestamp,
-            "flood_now": basin_label(group["flood_now"], n_reported),
+            "flood_now": basin_label(
+                group["flood_now"], n_reported, n_stations
+            ),
             "major_flood_now": basin_label(
-                group["major_flood_now"], n_reported
+                group["major_flood_now"], n_reported, n_stations
             ),
             "n_stations_reported": n_reported,
             "n_stations_flooding": int(
@@ -139,14 +145,14 @@ def build_basin_labels(df):
     for column in ["flood_now", "major_flood_now"]:
         labels[column] = labels[column].astype("Int64")
 
-    return labels.sort_values("timestamp")
+    return labels.sort_values(["basin", "timestamp"])
 
 
 def main():
     df = load_station_levels()
 
     station_columns = [
-        "timestamp", "station", "tributary", "unit", "unit_original",
+        "timestamp", "basin", "station", "tributary", "unit", "unit_original",
         "water_level_prev", "water_level_curr", "alert_level",
         "minor_flood_level", "major_flood_level", "rising_falling",
         "reported_rainfall_mm", "flood_now", "major_flood_now",
@@ -161,19 +167,14 @@ def main():
     print(f"Station rows: {len(df)} -> {STATION_OUTPUT_FILE}")
     print(f"Report times: {len(basin_labels)} -> {OUTPUT_FILE}")
 
-    print("\nFlood distribution (<NA> = unknown):")
-    print(
-        basin_labels["flood_now"]
-        .value_counts(dropna=False)
-        .sort_index()
-    )
-
-    print("\nMajor flood distribution:")
-    print(
-        basin_labels["major_flood_now"]
-        .value_counts(dropna=False)
-        .sort_index()
-    )
+    print("\nFlood / major flood labels per basin (<NA> = unknown):")
+    for column in ["flood_now", "major_flood_now"]:
+        print(
+            basin_labels.groupby("basin")[column]
+            .value_counts(dropna=False)
+            .unstack()
+            .to_string()
+        )
 
     print("\nTimestamp range (Sri Lanka time):")
     print(

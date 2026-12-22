@@ -4,8 +4,11 @@ import pdfplumber
 
 from pathlib import Path
 
+from build_water_level_dataset import STATION_BASIN
 from rainfall_features import (
+    BASINS as RAIN_BASINS,
     OUTPUT_FILE as RAIN_FEATURES_FILE,
+    WINDOWS,
     features_at,
     sl_to_utc,
     station_key,
@@ -16,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 LABELS_FILE = ROOT / "data/intermediate/flood_labels.csv"
 STATIONS_FILE = ROOT / "data/intermediate/station_levels.csv"
-PARSE_LOG = ROOT / "data/intermediate/parse_log.csv"
 WATER_LEVEL_FILES = ROOT / "data/intermediate/water_level_files.csv"
+WATER_LEVELS_FILE = ROOT / "data/final/water_levels.csv"
 PDF_DIR = ROOT / "data/raw/dmc_reports"
 UNREADABLE_CACHE = ROOT / "data/intermediate/unreadable_reports.csv"
 OCR_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
@@ -33,83 +36,120 @@ MAX_RATE_GAP = pd.Timedelta(hours=25)
 # (same rule as event_diagnostic.py)
 EPISODE_GAP = pd.Timedelta(hours=24)
 
+BASIN_NAMES = sorted(set(STATION_BASIN.values()))
+
+
+def basin_key(basin):
+    """'Kelani Ganga' -> 'kelani', the key rainfall_features.py uses."""
+    return basin.split()[0].lower()
+
+
+def basin_terms(basin):
+    """Squashed lower-case words that show a report covers the basin."""
+    first = basin.split()[0].lower()
+    # "kelani" alone, as before; "kalu" would match Kalutara, "gin" anything
+    words = {first if first in ("kelani", "nilwala", "attanagalu")
+             else basin.lower().replace(" ", "")}
+    if basin != "Kelani Ganga":
+        words |= {s.lower().replace(" ", "")
+                  for s, b in STATION_BASIN.items() if b == basin}
+    return words
+
 
 # --------------------------------------------------------------------------
 # Unreadable reports
 # --------------------------------------------------------------------------
 
-def find_unreadable_reports():
-    """Publication times of water-level reports we could not read.
+def report_time(fname):
+    published = pd.to_datetime(
+        fname[:16], format="%Y-%m-%d_%H-%M", errors="coerce"
+    )
+    if pd.isna(published):  # time missing in the filename
+        published = pd.to_datetime(fname[:10], errors="coerce")
+    return published
 
-    These include images saved as .pdf, scanned PDFs with no text,
-    and tables the parser could not match. Regional reports that simply
-    do not cover the Kelani are not counted. Cached, because telling
-    those apart means opening the PDFs.
+
+def report_text(path):
+    """None if the file is not a PDF, else its text ("" if scanned)."""
+    with open(path, "rb") as f:
+        if f.read(5) != b"%PDF-":
+            return None
+    with pdfplumber.open(path) as pdf:
+        return " ".join((page.extract_text() or "") for page in pdf.pages)
+
+
+def find_unreadable_reports():
+    """Per basin, publication times of water-level reports we could not
+    read for that basin.
+
+    These include images saved as .pdf and scanned PDFs with no text
+    (unknown coverage, so unreadable for every basin), and reports whose
+    text names the basin but whose table the parser could not match.
+    A regional report that simply does not cover a basin is not counted
+    for it. Cached, because telling those apart means opening the PDFs.
     """
     if UNREADABLE_CACHE.exists():
         cached = pd.read_csv(UNREADABLE_CACHE, parse_dates=["published"])
-        return cached
+        if "basin" in cached:
+            return cached
 
-    log = pd.read_csv(PARSE_LOG)
-    candidates = set(log.loc[log["message"].str.contains(
-        "zero Kelani|invalid pdf", regex=True), "file"])
-    candidates &= set(pd.read_csv(WATER_LEVEL_FILES)["filename"])
+    files = set(pd.read_csv(WATER_LEVEL_FILES)["filename"])
+    parsed = pd.read_csv(WATER_LEVELS_FILE, usecols=["source_file", "basin"])
+    parsed = parsed.groupby("basin")["source_file"].agg(set).to_dict()
 
+    texts = {}
     rows = []
-    for fname in sorted(candidates):
-        path = PDF_DIR / fname
-        with open(path, "rb") as f:
-            is_pdf = f.read(5) == b"%PDF-"
+    for basin in BASIN_NAMES:
+        terms = basin_terms(basin)
+        for fname in sorted(files - parsed.get(basin, set())):
+            if fname not in texts:
+                texts[fname] = report_text(PDF_DIR / fname)
+            text = texts[fname]
 
-        if not is_pdf:
-            reason = "not_a_pdf"
-        else:
-            with pdfplumber.open(path) as pdf:
-                text = " ".join(
-                    (page.extract_text() or "") for page in pdf.pages
-                )
-            squashed = text.lower().replace(" ", "")
-            if not text.strip():
+            if text is None:
+                reason = "not_a_pdf"
+            elif not text.strip():
                 reason = "scanned_no_text"
-            elif "kelani" not in squashed:
-                continue  # a regional report without Kelani stations
+            elif not any(t in text.lower().replace(" ", "") for t in terms):
+                continue  # a regional report without this basin
             else:
                 reason = "table_not_parsed"
 
-        published = pd.to_datetime(
-            fname[:16], format="%Y-%m-%d_%H-%M", errors="coerce"
-        )
-        if pd.isna(published):  # time missing in the filename
-            published = pd.to_datetime(fname[:10], errors="coerce")
-        if pd.isna(published):
-            continue
+            published = report_time(fname)
+            if pd.isna(published):
+                continue
+            rows.append({"basin": basin, "file": fname,
+                         "published": published, "reason": reason})
 
-        rows.append({"file": fname, "published": published, "reason": reason})
-
-    out = pd.DataFrame(rows).sort_values("published")
+    out = pd.DataFrame(rows).sort_values(["basin", "published"])
     out.to_csv(UNREADABLE_CACHE, index=False)
     return out
 
 
 def drop_ocr_read(unreadable):
-    """Reports ocr_image_reports.py read are no longer unreadable. A
-    station it could not read is simply missing from that report, which
-    the targets already treat as unknown. Byte-identical re-posts of a
-    report it read are not unreadable either."""
+    """Reports ocr_image_reports.py read for a basin are no longer
+    unreadable for it. A station it could not read is simply missing from
+    that report, which the targets already treat as unknown. Byte-identical
+    re-posts of a report it read are not unreadable either."""
     if not OCR_FILE.exists():
         return unreadable
     ocr = pd.read_csv(OCR_FILE)
-    # only Kelani rows make a report readable for the Kelani labels
-    if "basin" in ocr:
-        ocr = ocr[ocr["basin"] == "Kelani Ganga"]
-    read = set(ocr["source_file"])
+    read = set(zip(ocr["basin"], ocr["source_file"]))
+    duplicates = set()
     if OCR_REVIEW_FILE.exists():
         review = pd.read_csv(OCR_REVIEW_FILE)
         dup = review["problem"].str.startswith("duplicate of", na=False)
-        read |= set(review.loc[dup, "file"])
-    print(f"Read by OCR: {unreadable['file'].isin(read).sum()} "
-          f"of {len(unreadable)} unreadable reports")
-    return unreadable[~unreadable["file"].isin(read)]
+        duplicates = set(review.loc[dup, "file"])
+    is_read = pd.Series(
+        [(b, f) in read or f in duplicates
+         for b, f in zip(unreadable["basin"], unreadable["file"])],
+        index=unreadable.index,
+    )
+    counts = is_read.groupby(unreadable["basin"]).agg(["sum", "size"])
+    print("Read by OCR, per basin: " + ", ".join(
+        f"{basin} {row['sum']} of {row['size']}"
+        for basin, row in counts.iterrows()))
+    return unreadable[~is_read]
 
 
 # --------------------------------------------------------------------------
@@ -218,11 +258,17 @@ def river_features(stations, report_times):
 # Split
 # --------------------------------------------------------------------------
 
-def cv_folds(labels):
-    """One contiguous block per flood episode in the training period,
-    with boundaries halfway between consecutive episodes."""
-    train = labels[labels["timestamp"] < TEST_START]
-    flood_times = train.loc[train["flood_now"] == 1, "timestamp"]
+def cv_folds(table):
+    """One contiguous time block per flood episode in the training
+    period, with boundaries halfway between consecutive episodes.
+
+    Episodes are found across all basins together: floods in different
+    basins often come from the same storm, so they share a block and a
+    storm is never in both the training and the validation side.
+    """
+    train = table[table["time_sl"] < TEST_START]
+    flood_times = (train.loc[train["flood_now"] == 1, "time_sl"]
+                   .drop_duplicates().sort_values())
 
     new_episode = flood_times.diff().isna() | (flood_times.diff() > EPISODE_GAP)
     episode = new_episode.cumsum()
@@ -233,27 +279,34 @@ def cv_folds(labels):
         for k in range(len(bounds) - 1)
     ]
 
+    times = table["time_sl"].to_numpy()
     fold = np.searchsorted(np.array(cuts, dtype="datetime64[ns]"),
-                           labels["timestamp"].to_numpy(), side="right")
+                           times, side="right")
     fold = pd.array(fold, dtype="Int64")
-    fold[labels["timestamp"].to_numpy() >= TEST_START] = pd.NA
+    fold[times >= TEST_START] = pd.NA
     return fold, len(bounds)
 
 
 # --------------------------------------------------------------------------
 
-def main():
-    labels = pd.read_csv(LABELS_FILE, parse_dates=["timestamp"])
-    labels = labels.sort_values("timestamp").reset_index(drop=True)
-    for column in ["flood_now", "major_flood_now"]:
-        labels[column] = labels[column].astype("Int64")
+def basin_rain(rain, basin):
+    """Rain columns for one basin's rows: its own basin mean / max under
+    the generic names rain_<window>_basin_mean / _max, plus its stations.
+    Other basins' station columns are left out (NaN after the concat)."""
+    key = basin_key(basin)
+    out = {"imerg_data_end_utc": rain["rain_data_end"]}
+    for label in WINDOWS.values():
+        out[f"rain_{label}_basin_mean"] = rain[f"rain_{label}_{key}_mean"]
+        out[f"rain_{label}_basin_max"] = rain[f"rain_{label}_{key}_max"]
+        for station in RAIN_BASINS[key]:
+            column = f"rain_{label}_{station_key(station)}"
+            out[column] = rain[column]
+    return pd.DataFrame(out).reset_index(drop=True)
 
-    stations = pd.read_csv(STATIONS_FILE, parse_dates=["timestamp"])
-    unreadable = drop_ocr_read(find_unreadable_reports())
-    print(f"Unreadable water-level reports: {len(unreadable)} "
-          f"{unreadable['reason'].value_counts().to_dict()}")
 
+def basin_table(basin, labels, stations, unreadable, rain_features):
     table = pd.DataFrame({
+        "basin": basin,
         "time_sl": labels["timestamp"],
         "time_utc": sl_to_utc(labels["timestamp"]).to_numpy(),
         "flood_now": labels["flood_now"],
@@ -262,25 +315,64 @@ def main():
     })
 
     # rainfall: what the live system would see at each report time
-    rain = features_at(pd.read_parquet(RAIN_FEATURES_FILE), table["time_utc"])
-    rain = rain.rename(columns={"rain_data_end": "imerg_data_end_utc"})
-    table = pd.concat([table, rain.reset_index(drop=True)], axis=1)
+    rain = features_at(rain_features, table["time_utc"])
+    table = pd.concat([table, basin_rain(rain, basin)], axis=1)
 
     river = river_features(stations, labels["timestamp"])
     river["river_n_flooding"] = labels["n_stations_flooding"].to_numpy()
     table = pd.concat([table, river.reset_index(drop=True)], axis=1)
-
-    day = table["time_sl"].dt.dayofyear
-    table["season_sin"] = np.sin(2 * np.pi * day / 365.25)
-    table["season_cos"] = np.cos(2 * np.pi * day / 365.25)
 
     for hours in HORIZONS:
         target, source = build_targets(labels, unreadable["published"], hours)
         table[f"flood_next_{hours}h"] = target
         table[f"label_source_{hours}h"] = source
 
+    return table
+
+
+def main():
+    all_labels = pd.read_csv(LABELS_FILE, parse_dates=["timestamp"])
+    for column in ["flood_now", "major_flood_now"]:
+        all_labels[column] = all_labels[column].astype("Int64")
+
+    all_stations = pd.read_csv(STATIONS_FILE, parse_dates=["timestamp"])
+    all_unreadable = drop_ocr_read(find_unreadable_reports())
+    print("Unreadable water-level reports per basin:")
+    print(all_unreadable.groupby(["basin", "reason"]).size()
+          .unstack(fill_value=0).to_string())
+
+    rain_features = pd.read_parquet(RAIN_FEATURES_FILE)
+
+    parts = []
+    for basin in BASIN_NAMES:
+        labels = (all_labels[all_labels["basin"] == basin]
+                  .sort_values("timestamp").reset_index(drop=True))
+        parts.append(basin_table(
+            basin,
+            labels,
+            all_stations[all_stations["basin"] == basin],
+            all_unreadable[all_unreadable["basin"] == basin],
+            rain_features,
+        ))
+    table = pd.concat(parts, ignore_index=True).copy()
+
+    day = table["time_sl"].dt.dayofyear
+    table["season_sin"] = np.sin(2 * np.pi * day / 365.25)
+    table["season_cos"] = np.cos(2 * np.pi * day / 365.25)
+
     table["split"] = np.where(table["time_sl"] >= TEST_START, "test", "train")
-    table["cv_fold"], n_folds = cv_folds(labels)
+    table["cv_fold"], n_folds = cv_folds(table)
+
+    # targets last, as before; then group columns by kind
+    first = ["basin", "time_sl", "time_utc", "flood_now", "major_flood_now",
+             "n_stations_reported", "imerg_data_end_utc"]
+    target_cols = [c for c in table.columns
+                   if c.startswith(("flood_next_", "label_source_"))]
+    rain_cols = [c for c in table.columns if c.startswith("rain_")]
+    river_cols = [c for c in table.columns if c.startswith("river_")]
+    table = table[first + rain_cols + river_cols
+                  + ["season_sin", "season_cos"] + target_cols
+                  + ["split", "cv_fold"]]
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(OUTPUT_FILE, index=False)
@@ -295,20 +387,24 @@ def summarise(table, n_folds):
           f"{table['time_sl'].max()}, Sri Lanka time)")
     print("Feature columns: " + ", ".join(
         f"{p.rstrip('_')} {len(c)}" for p, c in groups.items()))
-    print(f"Training folds (flood episodes before {TEST_START.date()}): {n_folds}")
+    print(f"Training folds (flood episodes across all basins before "
+          f"{TEST_START.date()}): {n_folds}")
 
     for hours in HORIZONS:
         t = f"flood_next_{hours}h"
         print(f"\n{t}")
-        print(table[f"label_source_{hours}h"].value_counts().to_string())
+        print(table.groupby("basin")[f"label_source_{hours}h"]
+              .value_counts().unstack(fill_value=0).to_string())
         known = table[table[t].notna()]
-        summary = known.groupby("split")[t].agg(rows="size", floods="sum")
+        summary = known.groupby(["basin", "split"])[t].agg(
+            rows="size", floods="sum")
         not_now = known[known["flood_now"] == 0]
-        summary["onset_floods"] = not_now.groupby("split")[t].sum()
+        summary["onset_floods"] = not_now.groupby(["basin", "split"])[t].sum()
         print(summary.to_string())
 
-    missing = table[groups["rain_"]].isna().any(axis=1).sum()
-    print(f"\nRows with any missing rainfall feature: {missing}")
+    generic = [c for c in groups["rain_"] if c.endswith(("_basin_mean", "_basin_max"))]
+    missing = table[generic].isna().any(axis=1).sum()
+    print(f"\nRows with a missing basin rainfall feature: {missing}")
 
 
 if __name__ == "__main__":
