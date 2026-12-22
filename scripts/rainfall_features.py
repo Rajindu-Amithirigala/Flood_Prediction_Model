@@ -38,6 +38,16 @@ BASINS = {
         "Kitulgala",
         "Norwood",
     ],
+    # the Kelani split for labels: upper gauges flood from their own
+    # catchments, the lower ones (Hanwella, Nagalagam Street) from the
+    # whole basin, so they use "kelani"
+    "kelani_upper": [
+        "Holombuwa",
+        "Deraniyagala",
+        "Kitulgala",
+        "Norwood",
+        "Glencourse",
+    ],
     # Magura and Thalgahagoda have no coordinates, so no IMERG pixel
     "kalu": ["Putupaula", "Ellagawa", "Ratnapura", "Kalawellawa"],
     "nilwala": ["Panadugama", "Pitabeddara", "Urawa"],
@@ -45,7 +55,9 @@ BASINS = {
     "attanagalu": ["Dunamale"],
 }
 
-STATIONS = [station for stations in BASINS.values() for station in stations]
+STATIONS = list(dict.fromkeys(
+    station for stations in BASINS.values() for station in stations
+))
 
 # the training table and baselines are still Kelani-only and read
 # rain_<window>_basin_mean / _basin_max, so those stay as Kelani aliases

@@ -143,6 +143,12 @@ def balanced_folds(table, n_folds=N_FOLDS):
 def load_table():
     table = pd.read_parquet(TABLE_FILE)
     table = table[table["basin"] == BASIN].reset_index(drop=True)
+    if table.empty:
+        raise SystemExit(
+            f"No '{BASIN}' rows: the training table now labels the Kelani "
+            "as 'Kelani Upper' and 'Kelani Lower'. These whole-Kelani "
+            "baselines are kept for the record; use train_pooled.py."
+        )
     table["episode_block"] = table["cv_fold"]
     table["cv_fold"] = balanced_folds(table)
     # rainfall is heavily skewed; log1p helps logistic regression and

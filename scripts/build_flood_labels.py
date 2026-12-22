@@ -13,9 +13,28 @@ OCR_FILE = ROOT / "data/intermediate/ocr_water_levels.csv"
 STATION_OUTPUT_FILE = ROOT / "data/intermediate/station_levels.csv"
 OUTPUT_FILE = ROOT / "data/intermediate/flood_labels.csv"
 
-# stations each basin's reports list; a basin is "not flooding" only
-# when all of them reported
-N_STATIONS = pd.Series(STATION_BASIN).value_counts().to_dict()
+# The Kelani is labelled as two basins. Its upper gauges (Holombuwa
+# above all) flood in short spikes a few hours after heavy local rain;
+# Hanwella and Nagalagam Street (Colombo) flood slowly from the whole
+# basin. One "any gauge" label mixed the two and was dominated by the
+# spikes, which nothing predicted better than persistence.
+KELANI_LOWER = {"Hanwella", "Nagalagam Street"}
+
+
+def label_basin(station, basin):
+    if basin != "Kelani Ganga":
+        return basin
+    return "Kelani Lower" if station in KELANI_LOWER else "Kelani Upper"
+
+
+STATION_LABEL_BASIN = {
+    station: label_basin(station, basin)
+    for station, basin in STATION_BASIN.items()
+}
+
+# stations each label basin's reports list; a basin is "not flooding"
+# only when all of them reported
+N_STATIONS = pd.Series(STATION_LABEL_BASIN).value_counts().to_dict()
 FEET_TO_METRES = 0.3048
 
 LEVEL_COLUMNS = [
@@ -47,7 +66,9 @@ def load_station_levels():
         print(f"Adding {len(ocr)} OCR station rows from "
               f"{ocr['source_file'].nunique()} image reports")
         df = pd.concat([df, ocr], ignore_index=True)
-    df = df[df["basin"].isin(N_STATIONS)].copy()
+    df = df[df["station"].isin(STATION_LABEL_BASIN)].copy()
+    df["river"] = df["basin"]
+    df["basin"] = df["station"].map(STATION_LABEL_BASIN)
 
     df["timestamp"] = pd.to_datetime(
         df["timestamp"],
@@ -152,7 +173,7 @@ def main():
     df = load_station_levels()
 
     station_columns = [
-        "timestamp", "basin", "station", "tributary", "unit", "unit_original",
+        "timestamp", "basin", "river", "station", "tributary", "unit", "unit_original",
         "water_level_prev", "water_level_curr", "alert_level",
         "minor_flood_level", "major_flood_level", "rising_falling",
         "reported_rainfall_mm", "flood_now", "major_flood_now",
