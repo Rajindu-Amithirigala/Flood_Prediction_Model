@@ -19,8 +19,8 @@ well on "all" just by recognising floods already in progress.
 
 Metrics: PR-AUC (average precision; compare to the base rate) and recall
 at a 5 % false-alarm rate, each with a 90 % interval from resampling
-whole flood episodes (the original 14 blocks), since rows inside an episode are not
-independent.
+whole time blocks (the cv_fold blocks, cut between flood episodes of all
+basins), since rows inside an episode are not independent.
 
 The 2026 test set is scored only with --final-test. Run that once, at
 the end, after all choices have been made on cross-validation.
@@ -45,6 +45,9 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parents[1]
 TABLE_FILE = ROOT / "data/final/training_table.parquet"
 RESULTS_FILE = ROOT / "data/final/baseline_results.csv"
+
+# the training table holds every basin; these baselines stay Kelani-only
+BASIN = "Kelani Ganga"
 
 HORIZONS = [6, 12, 24]
 FALSE_ALARM_RATE = 0.05
@@ -120,12 +123,13 @@ def balanced_folds(table, n_folds=N_FOLDS):
     train = table[table["cv_fold"].notna()]
     floods = train.groupby("cv_fold")["flood_now"].sum().sort_index()
     blocks = floods.index.to_list()
+    running = np.concatenate([[0], np.cumsum(floods.to_numpy(dtype=float))])
 
     best, best_cost = None, np.inf
     for cuts in combinations(range(1, len(blocks)), n_folds - 1):
         edges = (0, *cuts, len(blocks))
-        sizes = [floods.iloc[a:b].sum() for a, b in zip(edges, edges[1:])]
-        cost = np.sum(np.square(sizes))
+        sizes = np.diff(running[list(edges)])
+        cost = np.dot(sizes, sizes)
         if cost < best_cost:
             best, best_cost = edges, cost
 
@@ -138,6 +142,7 @@ def balanced_folds(table, n_folds=N_FOLDS):
 
 def load_table():
     table = pd.read_parquet(TABLE_FILE)
+    table = table[table["basin"] == BASIN].reset_index(drop=True)
     table["episode_block"] = table["cv_fold"]
     table["cv_fold"] = balanced_folds(table)
     # rainfall is heavily skewed; log1p helps logistic regression and
