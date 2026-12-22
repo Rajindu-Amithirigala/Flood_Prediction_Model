@@ -44,6 +44,7 @@ LEVEL_COLUMNS = [
     "minor_flood_level",
     "major_flood_level",
 ]
+THRESHOLD_COLUMNS = ["alert_level", "minor_flood_level", "major_flood_level"]
 
 # Timestamps that could not be checked against the publication time
 # (see resolve_timestamp in build_water_level_dataset.py)
@@ -105,6 +106,20 @@ def load_station_levels():
         df.sort_values(["timestamp", "station", "published"])
         .drop_duplicates(["timestamp", "station"], keep="last")
     )
+
+    # Some reports print a station's levels but leave its thresholds
+    # blank (Thalgahagoda in most of 2021). Thresholds are station
+    # constants, revised only rarely, so take them from the same
+    # station's nearest report in time.
+    df = df.sort_values(["station", "timestamp"])
+    missing = df[THRESHOLD_COLUMNS].isna().any(axis=1)
+    filled = df.groupby("station")[THRESHOLD_COLUMNS].transform(
+        lambda s: s.ffill().bfill()
+    )
+    df[THRESHOLD_COLUMNS] = df[THRESHOLD_COLUMNS].fillna(filled)
+    df["thresholds_filled"] = missing & df[THRESHOLD_COLUMNS].notna().all(axis=1)
+    print(f"Filled missing thresholds on {int(df['thresholds_filled'].sum())} "
+          "station rows from the same station's nearest report")
 
     has_reading = (
         df["water_level_curr"].notna()
@@ -177,6 +192,7 @@ def main():
         "water_level_prev", "water_level_curr", "alert_level",
         "minor_flood_level", "major_flood_level", "rising_falling",
         "reported_rainfall_mm", "flood_now", "major_flood_now",
+        "thresholds_filled",
         "timestamp_source", "published", "source_file",
     ]
     df[station_columns].to_csv(STATION_OUTPUT_FILE, index=False)
