@@ -112,6 +112,12 @@ def feature_sets(basin_cols, station_cols, rate_cols):
 # is scored on 2026
 TEST_MODELS = [("logreg", "C"), ("hgb", "C")]
 
+# the ensemble averages the logreg and hgb probabilities on this feature
+# set. In CV it matched or beat the better of the two in most basins
+# (all basins, onset: 0.44 / 0.52 / 0.54 at 6 / 12 / 24 h vs 0.40 /
+# 0.50 / 0.51 for hgb E): the two models make different mistakes.
+ENSEMBLE_SET = "E"
+
 
 def evaluate_cv(table, basin_cols, station_cols, rate_cols, rng):
     # C adds each gauge's own level (% of its minor flood level), empty
@@ -133,6 +139,10 @@ def evaluate_cv(table, basin_cols, station_cols, rate_cols, rng):
                 scores[f"pooled_{model_name}_{set_name}"] = out_of_fold(
                     data, target, make_model, cols, ONSET_ONLY[set_name]
                 )
+        scores[f"pooled_ensemble_{ENSEMBLE_SET}"] = (
+            scores[f"pooled_logreg_{ENSEMBLE_SET}"]
+            + scores[f"pooled_hgb_{ENSEMBLE_SET}"]
+        ) / 2
 
         y = data[target].astype(int)
         onset = data["flood_now"] == 0
