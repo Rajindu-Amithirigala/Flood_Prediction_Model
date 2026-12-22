@@ -6,6 +6,11 @@ from pathlib import Path
 
 from build_flood_labels import STATION_LABEL_BASIN
 from build_water_level_dataset import STATION_BASIN
+from forecast_features import (
+    HORIZONS as FORECAST_HORIZONS,
+    forecast_next,
+    load_forecasts,
+)
 from report_rainfall import gauge_rain
 from rainfall_features import (
     BASINS as RAIN_BASINS,
@@ -339,7 +344,8 @@ def basin_gauge_rain(gauge, basin, report_times):
     return pd.DataFrame(out).reset_index(drop=True)
 
 
-def basin_table(basin, labels, stations, unreadable, rain_features, gauge):
+def basin_table(basin, labels, stations, unreadable, rain_features, gauge,
+                forecasts):
     table = pd.DataFrame({
         "basin": basin,
         "time_sl": labels["timestamp"],
@@ -356,6 +362,12 @@ def basin_table(basin, labels, stations, unreadable, rain_features, gauge):
     # rain printed in the reports: known at report time, no IMERG delay
     table = pd.concat(
         [table, basin_gauge_rain(gauge, basin, labels["timestamp"])], axis=1)
+
+    # JMA forecast rain for the coming hours, from runs out before now
+    rain_stations = RAIN_BASINS[basin_key(basin)]
+    for hours in FORECAST_HORIZONS:
+        table[f"fc_rain_next{hours}h"] = forecast_next(
+            forecasts, rain_stations, table["time_utc"], hours)
 
     river = river_features(stations, labels["timestamp"])
     river["river_n_flooding"] = labels["n_stations_flooding"].to_numpy()
@@ -382,6 +394,7 @@ def main():
 
     rain_features = pd.read_parquet(RAIN_FEATURES_FILE)
     gauge = gauge_rain(all_stations)
+    forecasts = load_forecasts()
 
     parts = []
     for basin in BASIN_NAMES:
@@ -394,6 +407,7 @@ def main():
             all_unreadable[all_unreadable["basin"] == river_of(basin)],
             rain_features,
             gauge,
+            forecasts,
         ))
     table = pd.concat(parts, ignore_index=True).copy()
 
@@ -412,7 +426,8 @@ def main():
     rain_cols = [c for c in table.columns if c.startswith("rain_")]
     river_cols = [c for c in table.columns if c.startswith("river_")]
     gauge_cols = [c for c in table.columns if c.startswith("gauge_")]
-    table = table[first + rain_cols + gauge_cols + river_cols
+    fc_cols = [c for c in table.columns if c.startswith("fc_")]
+    table = table[first + rain_cols + gauge_cols + fc_cols + river_cols
                   + ["season_sin", "season_cos"] + target_cols
                   + ["split", "cv_fold"]]
 
@@ -424,7 +439,7 @@ def main():
 
 def summarise(table, n_folds):
     groups = {p: [c for c in table.columns if c.startswith(p)]
-              for p in ["rain_", "gauge_", "river_", "season_"]}
+              for p in ["rain_", "gauge_", "fc_", "river_", "season_"]}
     print(f"\nRows: {len(table)}  ({table['time_sl'].min()} to "
           f"{table['time_sl'].max()}, Sri Lanka time)")
     print("Feature columns: " + ", ".join(

@@ -38,6 +38,8 @@ RIVER_COLS = [
     "river_frac_flooding",
 ]
 SUMMARY_PCT = ("river_pct_max", "river_pct_mean")
+# JMA forecast rain for the next 6 / 12 / 24 h (forecast_features.py)
+FORECAST_COLS = ["fc_rain_next6h", "fc_rain_next12h", "fc_rain_next24h"]
 
 
 def load_table():
@@ -57,7 +59,7 @@ def load_table():
 
     table["episode_block"] = table["cv_fold"]
     table["cv_fold"] = balanced_folds(table)
-    for col in RAIN_COLS:
+    for col in RAIN_COLS + FORECAST_COLS:
         table[col] = np.log1p(table[col])
     rate_cols = [c for c in table.columns if c.startswith("river_rate_")]
     return table, list(basins.columns), station_cols, rate_cols
@@ -69,7 +71,7 @@ def load_table():
 # plain 24 h rain threshold on onset rows (all basins, 12 h: 0.07 vs 0.16;
 # onset-trained 0.13). River-state models do better on all rows (a high
 # but falling river is informative), so B keeps them.
-ONSET_ONLY = {"A": True, "B": False, "C": False, "D": False}
+ONSET_ONLY = {"A": True, "B": False, "C": False, "D": False, "E": False}
 
 
 def out_of_fold(data, target, make_model, features, onset_only=False):
@@ -99,6 +101,10 @@ def feature_sets(basin_cols, station_cols, rate_cols):
         # D: C plus each gauge's rate of change (percentage points per
         # hour since its previous report)
         "D": c + rate_cols,
+        # E: D plus the JMA rain forecast. Coarse (0.5 degree) and weak
+        # over the small upper-Kelani catchments, but it added 0.02-0.07
+        # onset PR-AUC elsewhere in CV
+        "E": c + rate_cols + FORECAST_COLS,
     }
 
 
