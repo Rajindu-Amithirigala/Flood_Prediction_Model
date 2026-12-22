@@ -27,15 +27,29 @@ WINDOWS = {
     168: "7d",  # antecedent wetness: how saturated the catchment is
 }
 
-STATIONS = [
-    "Nagalagam Street",
-    "Hanwella",
-    "Glencourse",
-    "Holombuwa",
-    "Deraniyagala",
-    "Kitulgala",
-    "Norwood",
-]
+# IMERG station pixels grouped by river basin (basin key -> stations)
+BASINS = {
+    "kelani": [
+        "Nagalagam Street",
+        "Hanwella",
+        "Glencourse",
+        "Holombuwa",
+        "Deraniyagala",
+        "Kitulgala",
+        "Norwood",
+    ],
+    # Magura and Thalgahagoda have no coordinates, so no IMERG pixel
+    "kalu": ["Putupaula", "Ellagawa", "Ratnapura", "Kalawellawa"],
+    "nilwala": ["Panadugama", "Pitabeddara", "Urawa"],
+    "gin": ["Baddegama", "Thawalama"],
+    "attanagalu": ["Dunamale"],
+}
+
+STATIONS = [station for stations in BASINS.values() for station in stations]
+
+# the training table and baselines are still Kelani-only and read
+# rain_<window>_basin_mean / _basin_max, so those stay as Kelani aliases
+LEGACY_BASIN = "kelani"
 
 
 def station_key(name):
@@ -92,8 +106,9 @@ def rolling_totals(wide):
 
     Row t holds totals over the window ending at t. Columns:
       rain_<window>_<station>   e.g. rain_24h_hanwella
-      rain_<window>_basin_mean  mean of the 7 station totals
-      rain_<window>_basin_max   wettest station
+      rain_<window>_<basin>_mean  mean of that basin's station totals
+      rain_<window>_<basin>_max   wettest station in that basin
+      rain_<window>_basin_mean / _basin_max  same as kelani (legacy names)
     """
     columns = {}
 
@@ -104,8 +119,12 @@ def rolling_totals(wide):
         for station in STATIONS:
             columns[f"rain_{label}_{station_key(station)}"] = totals[station]
 
-        columns[f"rain_{label}_basin_mean"] = totals.mean(axis=1, skipna=False)
-        columns[f"rain_{label}_basin_max"] = totals.max(axis=1, skipna=False)
+        for basin, stations in BASINS.items():
+            columns[f"rain_{label}_{basin}_mean"] = totals[stations].mean(axis=1, skipna=False)
+            columns[f"rain_{label}_{basin}_max"] = totals[stations].max(axis=1, skipna=False)
+
+        columns[f"rain_{label}_basin_mean"] = columns[f"rain_{label}_{LEGACY_BASIN}_mean"]
+        columns[f"rain_{label}_basin_max"] = columns[f"rain_{label}_{LEGACY_BASIN}_max"]
 
     features = pd.DataFrame(columns, index=wide.index)
     return features
