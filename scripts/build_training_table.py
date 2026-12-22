@@ -4,7 +4,14 @@ import pdfplumber
 
 from pathlib import Path
 
+from build_flood_labels import STATION_LABEL_BASIN
 from build_water_level_dataset import STATION_BASIN
+from forecast_features import (
+    HORIZONS as FORECAST_HORIZONS,
+    forecast_next,
+    load_forecasts,
+)
+from report_rainfall import gauge_rain
 from rainfall_features import (
     BASINS as RAIN_BASINS,
     OUTPUT_FILE as RAIN_FEATURES_FILE,
@@ -36,12 +43,23 @@ MAX_RATE_GAP = pd.Timedelta(hours=25)
 # (same rule as event_diagnostic.py)
 EPISODE_GAP = pd.Timedelta(hours=24)
 
-BASIN_NAMES = sorted(set(STATION_BASIN.values()))
+# rivers, as the reports and the unreadable-report check know them
+RIVERS = sorted(set(STATION_BASIN.values()))
+# label basins: the rivers, with the Kelani split in two
+BASIN_NAMES = sorted(set(STATION_LABEL_BASIN.values()))
+
+# label basin -> rainfall_features.py basin key
+RAIN_KEYS = {"Kelani Upper": "kelani_upper", "Kelani Lower": "kelani"}
+
+
+def river_of(basin):
+    """'Kelani Upper' -> 'Kelani Ganga'; other basins are rivers."""
+    return "Kelani Ganga" if basin.startswith("Kelani") else basin
 
 
 def basin_key(basin):
-    """'Kelani Ganga' -> 'kelani', the key rainfall_features.py uses."""
-    return basin.split()[0].lower()
+    """'Kalu Ganga' -> 'kalu', the key rainfall_features.py uses."""
+    return RAIN_KEYS.get(basin, basin.split()[0].lower())
 
 
 def basin_terms(basin):
@@ -99,7 +117,7 @@ def find_unreadable_reports():
 
     texts = {}
     rows = []
-    for basin in BASIN_NAMES:
+    for basin in RIVERS:
         terms = basin_terms(basin)
         for fname in sorted(files - parsed.get(basin, set())):
             if fname not in texts:
@@ -304,7 +322,30 @@ def basin_rain(rain, basin):
     return pd.DataFrame(out).reset_index(drop=True)
 
 
-def basin_table(basin, labels, stations, unreadable, rain_features):
+GAUGE_VALUES = ["gauge_24h", "gauge_recent", "gauge_today"]
+
+
+def basin_gauge_rain(gauge, basin, report_times):
+    """Rain the DMC reports print for the basin's gauges, at each report
+    time: per station (gauge_24h_<station>, gauge_recent_<station>) and
+    basin mean / max. Same stations as the basin's IMERG rain."""
+    stations = RAIN_BASINS[basin_key(basin)]
+    g = gauge[gauge["station"].isin(stations)].copy()
+    g["key"] = g["station"].map(station_key)
+    out = {}
+    for value in GAUGE_VALUES:
+        wide = g.pivot_table(index="timestamp", columns="key", values=value,
+                             aggfunc="first").reindex(report_times)
+        out[f"{value}_basin_mean"] = wide.mean(axis=1)
+        out[f"{value}_basin_max"] = wide.max(axis=1)
+        if value != "gauge_today":
+            for key in wide.columns:
+                out[f"{value}_{key}"] = wide[key]
+    return pd.DataFrame(out).reset_index(drop=True)
+
+
+def basin_table(basin, labels, stations, unreadable, rain_features, gauge,
+                forecasts):
     table = pd.DataFrame({
         "basin": basin,
         "time_sl": labels["timestamp"],
@@ -317,6 +358,16 @@ def basin_table(basin, labels, stations, unreadable, rain_features):
     # rainfall: what the live system would see at each report time
     rain = features_at(rain_features, table["time_utc"])
     table = pd.concat([table, basin_rain(rain, basin)], axis=1)
+
+    # rain printed in the reports: known at report time, no IMERG delay
+    table = pd.concat(
+        [table, basin_gauge_rain(gauge, basin, labels["timestamp"])], axis=1)
+
+    # JMA forecast rain for the coming hours, from runs out before now
+    rain_stations = RAIN_BASINS[basin_key(basin)]
+    for hours in FORECAST_HORIZONS:
+        table[f"fc_rain_next{hours}h"] = forecast_next(
+            forecasts, rain_stations, table["time_utc"], hours)
 
     river = river_features(stations, labels["timestamp"])
     river["river_n_flooding"] = labels["n_stations_flooding"].to_numpy()
@@ -342,6 +393,8 @@ def main():
           .unstack(fill_value=0).to_string())
 
     rain_features = pd.read_parquet(RAIN_FEATURES_FILE)
+    gauge = gauge_rain(all_stations)
+    forecasts = load_forecasts()
 
     parts = []
     for basin in BASIN_NAMES:
@@ -351,8 +404,10 @@ def main():
             basin,
             labels,
             all_stations[all_stations["basin"] == basin],
-            all_unreadable[all_unreadable["basin"] == basin],
+            all_unreadable[all_unreadable["basin"] == river_of(basin)],
             rain_features,
+            gauge,
+            forecasts,
         ))
     table = pd.concat(parts, ignore_index=True).copy()
 
@@ -370,7 +425,9 @@ def main():
                    if c.startswith(("flood_next_", "label_source_"))]
     rain_cols = [c for c in table.columns if c.startswith("rain_")]
     river_cols = [c for c in table.columns if c.startswith("river_")]
-    table = table[first + rain_cols + river_cols
+    gauge_cols = [c for c in table.columns if c.startswith("gauge_")]
+    fc_cols = [c for c in table.columns if c.startswith("fc_")]
+    table = table[first + rain_cols + gauge_cols + fc_cols + river_cols
                   + ["season_sin", "season_cos"] + target_cols
                   + ["split", "cv_fold"]]
 
@@ -382,7 +439,7 @@ def main():
 
 def summarise(table, n_folds):
     groups = {p: [c for c in table.columns if c.startswith(p)]
-              for p in ["rain_", "river_", "season_"]}
+              for p in ["rain_", "gauge_", "fc_", "river_", "season_"]}
     print(f"\nRows: {len(table)}  ({table['time_sl'].min()} to "
           f"{table['time_sl'].max()}, Sri Lanka time)")
     print("Feature columns: " + ", ".join(
