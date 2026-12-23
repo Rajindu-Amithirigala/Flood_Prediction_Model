@@ -1059,3 +1059,52 @@ html::-webkit-scrollbar { display: none; }
 :root[data-theme] .cc-tabs.has-pill button[aria-pressed="true"],
 :root[data-theme] .seg.has-pill button[aria-pressed="true"] { background: transparent; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .slide-pill.moving { transition: none; } }
+
+/* "zoom to rivers" button: icon + text on wide screens */
+.map-home { display: inline-flex; align-items: center; gap: 7px; }
+.map-home .icon { width: 16px; height: 16px; }
+
+/* ---------- the map on phones: controls above, key below, nothing covering the map ---------- */
+@media (max-width: 799px) {
+  .cc-map {
+    display: flex; flex-direction: column; gap: 8px; padding: 8px;
+    background: var(--surface-1); border-radius: 16px; overflow: visible;
+  }
+  .cc-tabs {
+    position: relative; top: auto; left: auto; right: auto; transform: none; z-index: 2;
+    width: 100%; max-width: none; justify-content: stretch; padding: 3px; background: var(--surface-2); box-shadow: none;
+    backdrop-filter: none;
+  }
+  .cc-tabs button { flex: 1; padding: 8px 6px; font-size: 0.76rem; white-space: normal; line-height: 1.2; }
+  .map-find { position: relative; top: auto; left: auto; z-index: 5; flex-direction: row; align-items: stretch; gap: 8px; }
+  .map-find .dp { flex: 1; min-width: 0; }
+  .map-find .dp-btn { width: 100%; }
+  .map-find .dp-pop { width: 100%; }
+  .map-find > .map-home { flex: none; width: 42px; padding: 0; justify-content: center; box-shadow: none; }
+  .map-find > .map-home span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .map-find > .map-home .icon { width: 19px; height: 19px; }
+
+  .cc-map .island {
+    flex: none; height: auto; min-height: 0; display: flex; flex-direction: column;
+    border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--sea-1);
+  }
+  .cc-map .island-svg { height: auto; aspect-ratio: 5 / 6; max-height: 68svh; min-height: 340px; }
+  .cc-map .zoom { top: 8px; right: auto; left: 8px; border-radius: 9px; } /* over the sea, clear of the rivers and the key */
+  .cc-map .zoom { flex-direction: row; }
+  .cc-map .zoom button { width: 34px; height: 34px; border-bottom: 0; border-right: 1px solid var(--border); }
+  .cc-map .zoom button:last-child { border-right: 0; }
+
+  /* the key becomes a slim strip under the map */
+  .map-legend {
+    position: static; max-width: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+    padding: 8px 10px; border-radius: 0; border: 0; border-top: 1px solid var(--border);
+    background: var(--surface-1); backdrop-filter: none; box-shadow: none; font-size: 0.72rem;
+  }
+  .lg-heat { flex: 1 1 100%; flex-direction: row !important; flex-wrap: wrap; align-items: center !important; gap: 4px 8px !important; }
+  .lg-heat > span:first-child { flex: 1 1 100%; }
+  .lg-heat .lg-ends { display: contents; font-size: 0.66rem; }
+  .lg-heat .lg-ends span { order: 1; flex: none; color: var(--text-muted); font-weight: 500; }
+  .lg-heat i { order: 2; flex: 1; min-width: 60px; }
+  .lg-heat .lg-ends span:last-child { order: 3; }
+  .map-tip { max-width: 220px; }
+}
