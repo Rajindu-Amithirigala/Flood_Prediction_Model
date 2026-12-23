@@ -1,16 +1,16 @@
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+import type { Dict } from "./i18n";
 
 // Times in the data are Sri Lanka local time without an offset
 // ("2026-12-23T14:02:00"); show them as written, never via the viewer's zone.
-export function slTime(iso: string | null): string {
+export function slTime(iso: string | null, t: Dict): string {
   if (!iso) return "—";
-  const [date, time] = iso.split("T");
-  const [, m, d] = date.split("-");
-  return `${Number(d)} ${MONTHS[Number(m) - 1]} ${time.slice(0, 5)}`;
+  return `${slDate(iso, t)} ${iso.split("T")[1].slice(0, 5)}`;
 }
 
-export function utcTime(iso: string | null): string {
-  return iso ? `${slTime(iso)} UTC` : "—";
+// "23 Dec" from a "2026-12-23..." date
+export function slDate(iso: string, t: Dict): string {
+  const [, m, d] = iso.slice(0, 10).split("-");
+  return `${Number(d)} ${t.months[Number(m) - 1]}`;
 }
 
 export function pct(p: number | null): string {

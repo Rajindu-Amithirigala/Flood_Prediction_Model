@@ -4,13 +4,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { BASIN_INFO } from "../lib/basins";
 import type { BasinPrediction } from "../lib/data";
 import { DISTRICTS, H, LABELS, OUTLINE, RIVERS, TOWNS, W, WATCH_BOX, basinBox, px, py } from "../lib/geo";
+import { place } from "../lib/i18n";
 import { riverName } from "../lib/load";
-import { LEVEL_ICON, LEVEL_LABEL, level, maxCloseness, rainText } from "../lib/status";
+import { level, maxCloseness, rainText } from "../lib/status";
+import { useT } from "./LangProvider";
 
 // heat colour for how close a river is to its warning level
-export const HEAT = ["#19c37d", "#f2c53d", "#f5873a", "#e5484d"] as const;
+// far below (Cyan Surge) -> below -> close (Warning Amber) -> at the warning level
+export const HEAT = ["#00A3C4", "#7CC4A6", "#F59E0B", "#D93F3F"] as const;
 export function heatIndex(b: BasinPrediction): number | null {
-  if (level(b) !== "normal") return 3;
+  if (level(b) === "flooding") return 3;
+  if (level(b) === "warning") return 2;
   const c = maxCloseness(b);
   if (c === null) return null;
   return c >= 1 ? 3 : c >= 0.7 ? 2 : c >= 0.3 ? 1 : 0;
@@ -23,6 +27,14 @@ type Tip = { x: number; y: number; title: string; body: string };
 
 const ZOOM_MAX = 18; // times the whole-island view
 const ZOOM_MIN = 0.85;
+const HOME_PAD = 0.88; // how much of the map the rivers fill at the start
+// the start view: the rivers, with room at the top left for the district picker
+const HOME: [number, number, number, number] = [
+  WATCH_BOX[0] - (WATCH_BOX[2] - WATCH_BOX[0]) * 0.22,
+  WATCH_BOX[1] - (WATCH_BOX[3] - WATCH_BOX[1]) * 0.14,
+  WATCH_BOX[2],
+  WATCH_BOX[3],
+];
 const LABEL_ZOOM = 1.8; // river names appear from here
 const TOWN_ZOOM = 2.4; // small towns appear from here
 
@@ -55,10 +67,12 @@ export default function IslandMap({
   onDistrict: (name: string | null) => void;
   children?: React.ReactNode; // overlays, e.g. the district picker
 }) {
+  const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 640, h: 640 });
-  const [view, setView] = useState<View>(() => fitView(ISLAND, 640, 640, 0.94));
+  // start zoomed in on the six rivers we watch
+  const [view, setView] = useState<View>(() => fitView(HOME, 640, 640, HOME_PAD));
   const viewRef = useRef(view);
   viewRef.current = view;
   const base = Math.min(size.w / W, size.h / H) * 0.94; // k of the whole-island view
@@ -90,8 +104,8 @@ export default function IslandMap({
       if (reduceMotion()) return setView(target);
       const from = viewRef.current;
       const t0 = performance.now();
-      const step = (t: number) => {
-        const u = Math.min(1, (t - t0) / 450);
+      const step = (ms: number) => {
+        const u = Math.min(1, (ms - t0) / 450);
         const e = 1 - Math.pow(1 - u, 3);
         const k = from.k * Math.pow(target.k / from.k, e);
         // move so the screen centre travels in a straight line
@@ -118,7 +132,7 @@ export default function IslandMap({
     [base, clamp]
   );
 
-  // follow the container's size; keep the whole island in view until the user moves the map
+  // follow the container's size; keep the rivers in view until the user moves the map
   const moved = useRef(false);
   useLayoutEffect(() => {
     const el = wrap.current!;
@@ -126,7 +140,7 @@ export default function IslandMap({
       const w = Math.round(e.contentRect.width);
       const h = Math.round(e.contentRect.height);
       setSize({ w, h });
-      if (!moved.current) setView(fitView(ISLAND, w, h, 0.94));
+      if (!moved.current) setView(fitView(HOME, w, h, HOME_PAD));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -137,8 +151,8 @@ export default function IslandMap({
     if (!focus) return;
     moved.current = true;
     const box =
-      focus.box === "island" ? ISLAND : focus.box === "rivers" ? WATCH_BOX : focus.box;
-    flyTo(fitView(box, size.w, size.h, focus.box === "island" ? 0.94 : 0.8));
+      focus.box === "island" ? ISLAND : focus.box === "rivers" ? HOME : focus.box;
+    flyTo(fitView(box, size.w, size.h, focus.box === "island" ? 0.94 : focus.box === "rivers" ? HOME_PAD : 0.8));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
@@ -249,9 +263,9 @@ export default function IslandMap({
   const showTip = (e: React.PointerEvent | React.FocusEvent, title: string, body: string) => {
     if ("pointerType" in e && e.pointerType === "touch") return;
     const r = wrap.current!.getBoundingClientRect();
-    const t = (e.target as Element).getBoundingClientRect();
-    const x = "clientX" in e ? e.clientX : t.left + t.width / 2;
-    const y = "clientY" in e ? e.clientY : t.top;
+    const el = (e.target as Element).getBoundingClientRect();
+    const x = "clientX" in e ? e.clientX : el.left + el.width / 2;
+    const y = "clientY" in e ? e.clientY : el.top;
     setTip({ x: x - r.left, y: y - r.top, title, body });
   };
 
@@ -274,7 +288,7 @@ export default function IslandMap({
         className="island-svg"
         tabIndex={0}
         role="application"
-        aria-label="Map of Sri Lanka. Drag to move, use plus and minus to zoom. The six rivers are listed beside the map."
+        aria-label={t.map.aria}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -291,13 +305,6 @@ export default function IslandMap({
             <stop offset="0%" className="sea-0" />
             <stop offset="100%" className="sea-1" />
           </radialGradient>
-          {[...HEAT, "#3b8ff0"].map((c, i) => (
-            <radialGradient key={c} id={`heat-${i}`}>
-              <stop offset="0%" stopColor={c} stopOpacity={0.75} />
-              <stop offset="45%" stopColor={c} stopOpacity={0.4} />
-              <stop offset="100%" stopColor={c} stopOpacity={0} />
-            </radialGradient>
-          ))}
         </defs>
         <rect width={size.w} height={size.h} fill="url(#sea)" />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
@@ -314,10 +321,10 @@ export default function IslandMap({
                 onPointerEnter={(e) =>
                   showTip(
                     e,
-                    `${d.name} District`,
+                    t.district(place(t, d.name)),
                     covered
-                      ? `Rivers we watch here: ${d.basins.filter((b) => watched.has(b)).map((b) => riverName({ basin: b })).join(", ")}`
-                      : "None of the six rivers we watch flow here"
+                      ? t.map.watchedHere(d.basins.filter((b) => watched.has(b)).map((b) => riverName({ basin: b }, t)).join(", "))
+                      : t.map.notWatched
                   )
                 }
                 onPointerMove={(e) => tip && showTip(e, tip.title, tip.body)}
@@ -332,36 +339,7 @@ export default function IslandMap({
           })}
           <path d={OUTLINE} className="coast" vectorEffect="non-scaling-stroke" />
 
-          {/* the glow over each river's area: how close it is to a warning, or how much rain */}
-          <g className="heat" pointerEvents="none">
-            {basins.map((b) => {
-              const [x0, y0, x1, y1] = basinBox(b.basin);
-              const r0 = Math.max(x1 - x0, y1 - y0) / 2 + 14;
-              let fill: string | null = null;
-              let r = r0;
-              if (mode === "status") {
-                const i = heatIndex(b);
-                if (i !== null) fill = `url(#heat-${i})`;
-              } else {
-                const mm = mode === "rain" ? b.rain_24h_mm : b.forecast_next24h_mm;
-                if (mm !== null && mm >= 1) {
-                  fill = "url(#heat-4)";
-                  r = r0 * (0.6 + Math.min(mm, 150) / 110);
-                }
-              }
-              if (!fill) return null;
-              return (
-                <circle
-                  key={b.basin}
-                  cx={(x0 + x1) / 2}
-                  cy={(y0 + y1) / 2}
-                  r={r}
-                  fill={fill}
-                  className={`heat-blob${heatIndex(b) === 3 && mode === "status" ? " hot" : ""}${anySelected && selected !== b.basin ? " dim" : ""}`}
-                />
-              );
-            })}
-          </g>
+          {/* each watched river is coloured by how close it is to a warning */}
 
           {RIVERS.filter((r) => !r.basin).map((r) => (
             <path key={r.name} d={r.d} className="river-other" vectorEffect="non-scaling-stroke" />
@@ -370,10 +348,12 @@ export default function IslandMap({
             const b = byBasin[r.basin!];
             const lv = level(b);
             const dim = anySelected && selected !== r.basin;
+            const hi = heatIndex(b);
+            const tone = mode === "status" && lv === "normal" && hi !== null ? HEAT[hi] : null;
             return (
               <g key={r.name} className={`river-line river-${lv}${dim ? " dim" : ""}${selected === r.basin ? " sel" : ""}`}>
                 <path d={r.d} className="river-halo" vectorEffect="non-scaling-stroke" />
-                <path d={r.d} className="river-water" vectorEffect="non-scaling-stroke" />
+                <path d={r.d} className="river-water" vectorEffect="non-scaling-stroke" style={tone ? { stroke: tone } : undefined} />
                 {lv !== "normal" && <path d={r.d} className="river-flow" vectorEffect="non-scaling-stroke" />}
               </g>
             );
@@ -385,7 +365,7 @@ export default function IslandMap({
               onClick={(e) => {
                 e.stopPropagation();
                 moved.current = true;
-                flyTo(fitView(WATCH_BOX, size.w, size.h, 0.9));
+                flyTo(fitView(HOME, size.w, size.h, HOME_PAD));
               }}
             >
               <rect
@@ -395,19 +375,19 @@ export default function IslandMap({
                 vectorEffect="non-scaling-stroke"
               />
               <text x={WATCH_BOX[2] + 8 * u} y={(WATCH_BOX[1] + WATCH_BOX[3]) / 2} fontSize={13 * u} className="watch-label">
-                The 6 rivers we watch
+                {t.map.watchBox}
               </text>
               <text x={WATCH_BOX[2] + 8 * u} y={(WATCH_BOX[1] + WATCH_BOX[3]) / 2 + 16 * u} fontSize={11.5 * u} className="watch-sub">
-                Tap to zoom in ›
+                {t.map.tapZoom}
               </text>
             </g>
           )}
 
-          {TOWNS.filter((t) => t.big || z >= TOWN_ZOOM).map((t) => (
-            <g key={t.name} className="town" pointerEvents="none">
-              <circle cx={px(t.lon)} cy={py(t.lat)} r={2.5 * u} />
-              <text x={px(t.lon) + 5 * u} y={py(t.lat) + 4 * u} fontSize={(t.big ? 12 : 11) * u}>
-                {t.name}
+          {TOWNS.filter((tw) => tw.big || z >= TOWN_ZOOM).map((tw) => (
+            <g key={tw.name} className="town" pointerEvents="none">
+              <circle cx={px(tw.lon)} cy={py(tw.lat)} r={2.5 * u} />
+              <text x={px(tw.lon) + 5 * u} y={py(tw.lat) + 4 * u} fontSize={(tw.big ? 12 : 11) * u}>
+                {place(t, tw.name)}
               </text>
             </g>
           ))}
@@ -418,14 +398,14 @@ export default function IslandMap({
             const label = LABELS[b.basin];
             const dim = anySelected && selected !== b.basin;
             const sel = selected === b.basin;
-            const name = riverName(b);
+            const name = riverName(b, t);
             return (
               <g
                 key={b.basin}
                 className={`basin basin-${lv}${dim ? " dim" : ""}${sel ? " sel" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label={`${name}: ${LEVEL_LABEL[lv]}`}
+                aria-label={`${name}: ${t.level[lv]}`}
                 aria-pressed={sel}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -438,22 +418,21 @@ export default function IslandMap({
                     selectBasin(b.basin);
                   }
                 }}
-                onFocus={(e) => showTip(e, name, LEVEL_LABEL[lv])}
+                onFocus={(e) => showTip(e, name, t.level[lv])}
                 onBlur={() => setTip(null)}
               >
                 {info?.gauges.filter((g) => g.lat && g.lon).map((g) => (
                   <g
                     key={g.name}
                     onPointerEnter={(e) =>
-                      showTip(e, `${g.name} gauge`, `${name} · ${LEVEL_LABEL[lv]}${mode !== "status" ? ` · rain past 24 h: ${rainText(b.rain_24h_mm)}` : ""}`)
+                      showTip(e, t.map.gauge(place(t, g.name)), `${name} · ${t.level[lv]}${mode !== "status" ? ` · ${t.map.rainPast(rainText(b.rain_24h_mm, t))}` : ""}`)
                     }
                     onPointerLeave={() => setTip(null)}
                   >
                     <circle cx={px(g.lon!)} cy={py(g.lat!)} r={14 * u} fill="transparent" />
-                    {lv !== "normal" && <circle cx={px(g.lon!)} cy={py(g.lat!)} r={7 * u} className="pulse" />}
-                    <circle
-                      cx={px(g.lon!)} cy={py(g.lat!)}
-                      r={(sel ? 7 : z < LABEL_ZOOM ? 4.5 : 6) * u}
+                    {lv !== "normal" && <polygon points={diamond(px(g.lon!), py(g.lat!), 8 * u)} className="pulse" />}
+                    <polygon
+                      points={diamond(px(g.lon!), py(g.lat!), (sel ? 8.5 : z < LABEL_ZOOM ? 5.5 : 7) * u)}
                       className="gauge"
                       vectorEffect="non-scaling-stroke"
                     />
@@ -467,7 +446,7 @@ export default function IslandMap({
                     className="basin-name"
                     style={{ strokeWidth: 4 * u }}
                   >
-                    {LEVEL_ICON[lv]} {label.text}
+                    {t.rivers[b.basin]?.label ?? label.text}
                   </text>
                 )}
               </g>
@@ -480,13 +459,15 @@ export default function IslandMap({
               const mm = mode === "rain" ? b.rain_24h_mm : b.forecast_next24h_mm;
               const cx = gs.reduce((s, g) => s + px(g.lon!), 0) / gs.length;
               const cy = gs.reduce((s, g) => s + py(g.lat!), 0) / gs.length;
-              const r = (6 + Math.sqrt(Math.max(mm ?? 0, 0)) * 2.6) * Math.min(1, 0.55 + z * 0.25);
+              const label = mm === null ? "—" : `${Math.round(mm)} mm`;
+              const k = Math.min(Math.max(mm ?? 0, 0), 100) / 100;
+              const w = (label.length * 7.4 + 16) * u;
+              const h = 22 * u;
               return (
-                <g key={b.basin} className="rain-bubble" pointerEvents="none">
-                  <circle cx={cx} cy={cy} r={Math.min(r, 40) * u} />
-                  <text x={cx} y={cy + 4 * u} fontSize={12 * u} textAnchor="middle">
-                    {mm === null ? "—" : `${Math.round(mm)} mm`}
-                  </text>
+                <g key={b.basin} className={`rain-tag${k > 0.45 ? " heavy" : ""}`} pointerEvents="none">
+                  <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={5 * u} className="rain-tag-base" />
+                  <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={5 * u} style={{ fillOpacity: 0.16 + k * 0.84 }} vectorEffect="non-scaling-stroke" />
+                  <text x={cx} y={cy + 4.2 * u} fontSize={12 * u} textAnchor="middle">{label}</text>
                 </g>
               );
             })}
@@ -494,10 +475,10 @@ export default function IslandMap({
         </g>
       </svg>
 
-      <div className="zoom" role="group" aria-label="Zoom">
-        <button type="button" aria-label="Zoom in" onClick={() => { moved.current = true; zoomAt(size.w / 2, size.h / 2, 1.6); }}>+</button>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.6)}>−</button>
-        <button type="button" aria-label="Show the whole island" title="Whole island" onClick={() => flyTo(fitView(ISLAND, size.w, size.h, 0.94))}>
+      <div className="zoom" role="group" aria-label={t.map.zoom}>
+        <button type="button" aria-label={t.map.zoomIn} onClick={() => { moved.current = true; zoomAt(size.w / 2, size.h / 2, 1.6); }}>+</button>
+        <button type="button" aria-label={t.map.zoomOut} onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.6)}>−</button>
+        <button type="button" aria-label={t.map.whole} title={t.map.wholeShort} onClick={() => flyTo(fitView(ISLAND, size.w, size.h, 0.94))}>
           <svg viewBox="0 0 24 24" aria-hidden><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
         </button>
       </div>
@@ -506,23 +487,23 @@ export default function IslandMap({
         {mode === "status" ? (
           <>
             <span className="lg-heat">
-              <span>How close to a warning</span>
+              <span>{t.map.legendClose}</span>
               <i style={{ background: `linear-gradient(90deg, ${HEAT.join(",")})` }} />
-              <span className="lg-ends"><span>Far below</span><span>At warning</span></span>
+              <span className="lg-ends"><span>{t.map.farBelow}</span><span>{t.map.atWarning}</span></span>
             </span>
-            <span><i className="lg-dot good" /> Gauge, normal</span>
-            <span><i className="lg-dot bad" /> Gauge, warning</span>
+            <span><i className="lg-dot good" /> {t.map.gaugeNormal}</span>
+            <span><i className="lg-dot bad" /> {t.map.gaugeWarning}</span>
           </>
         ) : (
           <>
-            <span><i className="lg-bubble" /> {mode === "rain" ? "Rain in the past 24 hours" : "Rain expected in the next 24 hours"}</span>
-            <span className="muted">Bigger circle = more rain</span>
+            <span><i className="lg-tag" /> {mode === "rain" ? t.map.rainPastLegend : t.map.rainNextLegend}</span>
+            <span className="muted">{t.map.bigger}</span>
           </>
         )}
       </div>
 
       {children}
-      {hint && <div className="map-hint">Hold Ctrl (⌘ on Mac) and scroll to zoom the map</div>}
+      {hint && <div className="map-hint">{t.map.ctrlHint}</div>}
       {tip && (
         <div className="map-tip" style={{ left: tip.x, top: tip.y }}>
           <strong>{tip.title}</strong>
@@ -531,4 +512,9 @@ export default function IslandMap({
       )}
     </div>
   );
+}
+
+// gauges are drawn as small diamonds
+function diamond(cx: number, cy: number, s: number): string {
+  return `${cx},${cy - s} ${cx + s},${cy} ${cx},${cy + s} ${cx - s},${cy}`;
 }

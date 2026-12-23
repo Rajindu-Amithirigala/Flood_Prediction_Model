@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { HORIZONS, type Horizon, type HistoryRow } from "../lib/data";
-import { slTime } from "../lib/format";
+import { slDate, slTime } from "../lib/format";
+import { useT } from "./LangProvider";
 
 const W = 320;
 const H = 130;
@@ -18,7 +19,7 @@ export type ChartBasin = {
   levels: Record<Horizon, WarningLevel | null>;
 };
 
-const t = (iso: string) => new Date(iso).getTime(); // all points in the same zone
+const ms = (iso: string) => new Date(iso).getTime(); // all points in the same zone
 
 function closenessOf(r: HistoryRow, h: Horizon, lv: WarningLevel | null): number | null {
   if (!lv || !lv.value) return null;
@@ -27,18 +28,19 @@ function closenessOf(r: HistoryRow, h: Horizon, lv: WarningLevel | null): number
 }
 
 export default function HistoryCharts({ basins, rows }: { basins: ChartBasin[]; rows: HistoryRow[] }) {
+  const t = useT();
   const [horizon, setHorizon] = useState<Horizon>("12");
-  const times = rows.map((r) => t(r.run_time_sl));
+  const times = rows.map((r) => ms(r.run_time_sl));
   const t0 = Math.min(...times);
   const t1 = Math.max(...times);
 
   return (
     <>
-      <div className="seg" role="group" aria-label="Look ahead">
-        <span className="seg-label">Looking ahead</span>
+      <div className="seg" role="group" aria-label={t.history.lookAria}>
+        <span className="seg-label">{t.history.lookingAhead}</span>
         {HORIZONS.map((h) => (
           <button key={h} onClick={() => setHorizon(h)} aria-pressed={h === horizon}>
-            {h} hours
+            {t.hours(h)}
           </button>
         ))}
       </div>
@@ -57,30 +59,28 @@ export default function HistoryCharts({ basins, rows }: { basins: ChartBasin[]; 
       </div>
 
       <details className="more">
-        <summary>Show as a table</summary>
+        <summary>{t.history.showTable}</summary>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Update</th>
-                <th>River</th>
-                <th>Next 6 h</th>
-                <th>Next 12 h</th>
-                <th>Next 24 h</th>
-                <th>Rain, last 24 h</th>
-                <th>River at that time</th>
+                <th>{t.history.update}</th>
+                <th>{t.history.river}</th>
+                {HORIZONS.map((h) => <th key={h}>{t.history.next(h)}</th>)}
+                <th>{t.history.rainLastCol}</th>
+                <th>{t.history.riverThen}</th>
               </tr>
             </thead>
             <tbody>
               {[...rows].reverse().map((r, i) => (
                 <tr key={i}>
-                  <td>{slTime(r.run_time_sl)}</td>
+                  <td>{slTime(r.run_time_sl, t)}</td>
                   <td>{basins.find((b) => b.basin === r.basin)?.name ?? r.basin}</td>
                   {HORIZONS.map((h) => (
-                    <td key={h}>{r[`alert_${h}h`] ? "⚠ warning" : "✓ normal"}</td>
+                    <td key={h}>{r[`alert_${h}h`] ? t.history.warning : t.history.normal}</td>
                   ))}
                   <td>{r.rain_24h_mm === null ? "—" : `${Math.round(r.rain_24h_mm)} mm`}</td>
-                  <td>{r.flood_now === 1 ? "⚠ flooding" : r.flood_now === 0 ? "normal" : "—"}</td>
+                  <td>{r.flood_now === 1 ? t.history.flooding : r.flood_now === 0 ? t.history.normal : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -100,14 +100,15 @@ function BasinChart({
   t0: number;
   t1: number;
 }) {
+  const t = useT();
   const [hover, setHover] = useState<number | null>(null);
   const span = Math.max(1, t1 - t0);
-  const x = (ms: number) => PAD.left + ((ms - t0) / span) * (W - PAD.left - PAD.right);
+  const x = (v: number) => PAD.left + ((v - t0) / span) * (W - PAD.left - PAD.right);
   const y = (c: number) => PAD.top + (1 - Math.min(c, Y_MAX) / Y_MAX) * (H - PAD.top - PAD.bottom);
 
   const lv = b.levels[horizon];
   const pts = rows
-    .map((r) => ({ r, ms: t(r.run_time_sl), c: closenessOf(r, horizon, lv) }))
+    .map((r) => ({ r, ms: ms(r.run_time_sl), c: closenessOf(r, horizon, lv) }))
     .filter((d): d is { r: HistoryRow; ms: number; c: number } => d.c !== null);
   const path = pts.map((d, i) => `${i ? "L" : "M"}${x(d.ms).toFixed(1)},${y(d.c).toFixed(1)}`).join("");
   const warned = pts.some((d) => d.c >= 1);
@@ -129,15 +130,15 @@ function BasinChart({
   return (
     <div className="chart">
       <h3>{b.name}</h3>
-      <p className="chart-sub">{warned ? "⚠ Reached the warning level" : "✓ Stayed below the warning level"}</p>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${b.name}: how close to a warning over the last two weeks`}>
+      <p className={`chart-sub${warned ? " warned" : ""}`}>{warned ? t.history.reached : t.history.stayed}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.history.chartAria(b.name)}>
         <rect x={PAD.left} width={W - PAD.left - PAD.right} y={PAD.top} height={y(1) - PAD.top} className="zone-warn" />
         {pts.filter((d) => d.r.flood_now === 1).map((d, i) => (
           <rect key={i} className="flood" x={x(d.ms) - 3} width={6} y={PAD.top} height={H - PAD.top - PAD.bottom} />
         ))}
         <line className="baseline" x1={PAD.left} x2={W - PAD.right} y1={y(0)} y2={y(0)} />
         <line className="thr" x1={PAD.left} x2={W - PAD.right} y1={y(1)} y2={y(1)} />
-        <text className="axis" x={W - PAD.right} y={y(1) - 4} textAnchor="end">Warning level</text>
+        <text className="axis" x={W - PAD.right} y={y(1) - 4} textAnchor="end">{t.history.warningLevel}</text>
         <path className="line" d={path} />
         {h && (
           <>
@@ -145,8 +146,8 @@ function BasinChart({
             <circle cx={x(h.ms)} cy={y(h.c)} r={4} className="dot" />
           </>
         )}
-        <text className="axis" x={PAD.left} y={H - 5}>{slTime(rows[0]?.run_time_sl ?? null).replace(/ \d\d:\d\d$/, "")}</text>
-        <text className="axis" x={W - PAD.right} y={H - 5} textAnchor="end">Now</text>
+        <text className="axis" x={PAD.left} y={H - 5}>{rows[0] ? slDate(rows[0].run_time_sl, t) : "—"}</text>
+        <text className="axis" x={W - PAD.right} y={H - 5} textAnchor="end">{t.history.now}</text>
         <rect
           x={0} y={0} width={W} height={H} fill="transparent"
           onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}
@@ -154,13 +155,13 @@ function BasinChart({
       </svg>
       {h && (
         <div className="tooltip" style={{ left: `${Math.min(80, Math.max(20, (x(h.ms) / W) * 100))}%` }}>
-          <div className="tooltip-time">{slTime(h.r.run_time_sl)}</div>
-          <div>{h.r[alertKey] ? "⚠ Flood warning" : "✓ Below warning level"}</div>
-          {h.r.flood_now === 1 && <div>River was flooding</div>}
-          <div className="muted">Rain, last 24 h: {h.r.rain_24h_mm === null ? "—" : `${Math.round(h.r.rain_24h_mm)} mm`}</div>
+          <div className="tooltip-time">{slTime(h.r.run_time_sl, t)}</div>
+          <div>{h.r[alertKey] ? t.history.floodWarning : t.history.belowWarning}</div>
+          {h.r.flood_now === 1 && <div>{t.history.wasFlooding}</div>}
+          <div className="muted">{t.history.rainLast(h.r.rain_24h_mm === null ? "—" : `${Math.round(h.r.rain_24h_mm)} mm`)}</div>
         </div>
       )}
-      {!pts.length && <p className="muted">No data yet.</p>}
+      {!pts.length && <p className="muted">{t.history.noData}</p>}
     </div>
   );
 }
