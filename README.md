@@ -2,7 +2,12 @@
   <img src="dashboard/public/logo.png" alt="OyaCast logo" width="110">
 </p>
 
-<h1 align="center">OyaCast</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/oyacast-wordmark-dark.png">
+    <img src="docs/brand/oyacast-wordmark.png" alt="OyaCast" width="300">
+  </picture>
+</h1>
 
 <p align="center">
   Sri Lanka flood prediction model: flood early warning for six river basins in south-west Sri Lanka, updated every 3 hours.
@@ -25,6 +30,13 @@ DMC river level reports ─┐
 NASA IMERG rainfall ─────┼─> features ─> frozen model ─> warnings ─> live-data branch ─> dashboard
 JMA rain forecast ───────┘
 ```
+
+On the dashboard, picking a river shows its answer for each window in plain words, how close it
+is to its warning level, and the rain that has fallen and is forecast:
+
+<p align="center">
+  <img src="docs/screenshots/river-prediction.png" alt="The overview with Nilwala River picked: no flood in the next 6, 12 or 24 hours, far below the warning level, 7 mm of rain in the past 24 hours and 8 mm forecast" width="900">
+</p>
 
 ## Basins covered
 
@@ -119,8 +131,11 @@ percentages, and clear steps to follow.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview-si.png" alt="The same overview in Sinhala" width="445">
-  <img src="docs/screenshots/overview-ta.png" alt="The same overview in Tamil" width="445">
+  <img src="docs/screenshots/overview-si.png" alt="The same overview in Sinhala" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview-ta.png" alt="The same overview in Tamil" width="900">
 </p>
 <p align="center"><sub>The overview in English, Sinhala and Tamil</sub></p>
 
