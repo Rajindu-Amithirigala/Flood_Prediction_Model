@@ -354,6 +354,22 @@ def num(v):
     return None if pd.isna(v) else float(v)
 
 
+def horizon_entry(r, h, rule):
+    """One basin and horizon for latest.json. past_catch: share of the
+    floods that began in 2020-2025 that the alert caught this far ahead
+    (out-of-fold CV, from the model card); for a rain-rule basin, the
+    rain rule's share and its threshold."""
+    rain_rule = rule.get("alert_rule") == "rain_threshold"
+    return {
+        "probability": num(r[f"p_{h}h"]),
+        "threshold": num(r[f"threshold_{h}h"]),
+        "alert": bool(r[f"alert_{h}h"]),
+        "rain_threshold_mm": rule.get("rain_threshold_mm") if rain_rule else None,
+        "past_catch": rule.get("cv_rain_recall_onset" if rain_rule else "cv_recall_onset"),
+        "past_floods": rule.get("cv_onset_floods"),
+    }
+
+
 def write_outputs(out, now_utc, errors):
     out.to_csv(LATEST_CSV, index=False)
     # concat rather than append, so a log written with fewer columns
@@ -375,9 +391,7 @@ def write_outputs(out, now_utc, errors):
             "rain_24h_mm": num(r["rain_24h_basin_mean"]),
             "forecast_next24h_mm": num(r["fc_rain_next24h"]),
             "horizons": {
-                str(h): {"probability": num(r[f"p_{h}h"]),
-                         "threshold": num(r[f"threshold_{h}h"]),
-                         "alert": bool(r[f"alert_{h}h"])}
+                str(h): horizon_entry(r, h, card["horizons"][str(h)]["basins"][r["basin"]])
                 for h in HORIZONS
             },
         })
