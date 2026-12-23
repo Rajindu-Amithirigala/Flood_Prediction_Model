@@ -308,12 +308,14 @@ def build_column_map(header_rows):
         ):
             column_map["major_flood_level"] = i
 
-        # Collect both water-level columns.
+        # Collect both water-level columns ("Water Level at 6:00 am";
+        # some Dec 2026 reports drop the "at": "Water Level 5:00 am").
         if (
             "water level" in header
             and (
                 "before" in header
                 or " at " in f" {header} "
+                or re.search(r"water level \d{1,2}[:.]\d{2}", header)
             )
         ):
             water_level_columns.append(i)
