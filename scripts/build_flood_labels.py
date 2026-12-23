@@ -60,11 +60,16 @@ def clean_numeric(series):
     )
 
 
-def load_station_levels(extra=None):
+def load_station_levels(extra=None, base=None):
     """extra: more parsed station rows (same columns as INPUT_FILE), e.g.
-    reports the live pipeline downloaded after the dataset was built."""
-    df = pd.read_csv(INPUT_FILE)
-    if OCR_FILE.exists():
+    reports the live pipeline downloaded after the dataset was built.
+    base: use these parsed rows instead of INPUT_FILE and the OCR rows
+    (the live pipeline keeps only recent rows of its own)."""
+    if base is not None:
+        df = base.copy()
+    else:
+        df = pd.read_csv(INPUT_FILE)
+    if base is None and OCR_FILE.exists():
         ocr = pd.read_csv(OCR_FILE)
         print(f"Adding {len(ocr)} OCR station rows from "
               f"{ocr['source_file'].nunique()} image reports")

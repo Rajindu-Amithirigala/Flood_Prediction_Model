@@ -1,8 +1,11 @@
 import argparse
 import contextlib
-import csv
 import io
+import json
+import os
+import sys
 import time
+import traceback
 
 import numpy as np
 import pandas as pd
@@ -33,14 +36,22 @@ from scrape_dmc import get_page, parse_page
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PDF_DIR = ROOT / "data/raw/dmc_reports"
-LIVE_DIR = ROOT / "data/live"
-IMERG_LIVE_FILE = LIVE_DIR / "imerg_early_live.csv"
-REPORTS_LIVE_FILE = LIVE_DIR / "dmc_live_reports.csv"
-LEVELS_LIVE_FILE = LIVE_DIR / "live_water_levels.csv"
-FORECAST_LIVE_FILE = LIVE_DIR / "jma_live.csv"
+
+# Everything the live pipeline keeps between runs lives in one small
+# folder: locally data/live, on GitHub Actions a checkout of the
+# live-data branch (LIVE_STATE_DIR). Report PDFs are only needed while
+# they are parsed (LIVE_PDF_DIR; a temporary folder on GitHub).
+LIVE_DIR = Path(os.environ.get("LIVE_STATE_DIR", ROOT / "data/live"))
+PDF_DIR = Path(os.environ.get("LIVE_PDF_DIR", ROOT / "data/raw/dmc_reports"))
+
+STATION_ROWS_FILE = LIVE_DIR / "station_rows.csv"   # parsed report rows
+PARSED_FILES_FILE = LIVE_DIR / "parsed_files.csv"   # reports already read
+IMERG_FILE = LIVE_DIR / "imerg.csv"                 # recent station pixels
+FORECAST_FILE = LIVE_DIR / "jma_live.csv"
 LOG_FILE = LIVE_DIR / "predictions_log.csv"
-LATEST_FILE = LIVE_DIR / "latest.csv"
+LATEST_CSV = LIVE_DIR / "latest.csv"
+LATEST_JSON = LIVE_DIR / "latest.json"
+HISTORY_JSON = LIVE_DIR / "history.json"
 
 HORIZONS = [6, 12, 24]
 
@@ -48,8 +59,13 @@ HORIZONS = [6, 12, 24]
 # and it is left out (the models impute it), as the training rows never
 # saw a river state more than a day old.
 MAX_REPORT_AGE = pd.Timedelta(hours=24)
-# history needed for the longest rain window (7 days) plus slack
-RAIN_HISTORY = pd.Timedelta(days=8)
+# rain history kept: the longest window (7 days) plus slack
+IMERG_KEEP = pd.Timedelta(days=9)
+# report rows kept; thresholds missing from a report are filled from the
+# same station's other rows, and the newest row per station is always kept
+STATION_KEEP = pd.Timedelta(days=60)
+# days of predictions in history.json (the CSV log keeps everything)
+HISTORY_DAYS = 14
 
 # IMERG half-hourly files hold the whole globe (~6.8 MB). OPeNDAP returns
 # just a box around the stations (~33 KB), so a day costs ~1.6 MB.
@@ -67,7 +83,11 @@ SUBSET = (
 
 
 def log(message):
-    print(f"[{pd.Timestamp.now():%Y-%m-%d %H:%M}] {message}", flush=True)
+    print(f"[{pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC] {message}", flush=True)
+
+
+def read_csv(path, **kwargs):
+    return pd.read_csv(path, **kwargs) if path.exists() else None
 
 
 # --------------------------------------------------------------------------
@@ -81,76 +101,62 @@ def is_water_level_title(title):
 
 
 def update_dmc():
-    """Download water-level reports from the first page of the DMC index
-    (the 100 newest reports) that are not on disk yet. Returns the file
-    names of every water-level report the live pipeline has seen."""
-    records = parse_page(get_page(0))
-    seen = (pd.read_csv(REPORTS_LIVE_FILE) if REPORTS_LIVE_FILE.exists()
-            else pd.DataFrame(columns=["file", "title", "date", "time", "url"]))
-    new = []
-    for r in records:
+    """Download and parse the water-level reports on the first page of
+    the DMC index (the 100 newest reports) that were not read before.
+    Their station rows are added to STATION_ROWS_FILE."""
+    parsed = read_csv(PARSED_FILES_FILE)
+    if parsed is None:
+        parsed = pd.DataFrame(columns=["file", "n_rows"])
+    done = set(parsed["file"])
+
+    PDF_DIR.mkdir(parents=True, exist_ok=True)
+    new_rows, new_files = [], []
+    for r in parse_page(get_page(0)):
         if not r["download_url"] or not is_water_level_title(r["title"]):
             continue
         if pd.isna(pd.to_datetime(r["date"], errors="coerce")):
             continue
         fname = (f"{r['date']}_{str(r['time']).replace(':', '-')}_"
                  f"{safe_filename(r['title'])}.pdf")
+        if fname in done:
+            continue
         path = PDF_DIR / fname
         if not path.exists():
             response = requests.get(r["download_url"], headers=HEADERS, timeout=60)
             response.raise_for_status()
             path.write_bytes(response.content)
             time.sleep(1)
-            new.append(fname)
-        if fname not in set(seen["file"]):
-            seen.loc[len(seen)] = [fname, r["title"], r["date"], r["time"],
-                                   r["download_url"]]
-    seen.to_csv(REPORTS_LIVE_FILE, index=False)
-    log(f"DMC: {len(new)} new water-level reports downloaded")
-    return list(seen["file"])
-
-
-def parse_live_reports(files):
-    """Station rows of live reports, parsed once and cached. Image-only
-    reports give no rows here (OCR is left to the batch pipeline)."""
-    cached = (pd.read_csv(LEVELS_LIVE_FILE) if LEVELS_LIVE_FILE.exists()
-              else pd.DataFrame(columns=FIELDS + ["parsed_ok"]))
-    done = set(cached["source_file"])
-    rows = []
-    for fname in files:
-        if fname in done:
-            continue
         try:
-            parsed, _ = parse_file(str(PDF_DIR / fname))
+            rows, _ = parse_file(str(path))
         except Exception as exc:  # noqa: BLE001 - one bad report must not stop the run
             log(f"could not parse {fname}: {type(exc).__name__}: {exc}")
-            parsed = []
-        if parsed:
-            rows += [{**r, "parsed_ok": True} for r in parsed]
-        else:
-            # marker row so the file is not re-tried every run
-            rows.append({"source_file": fname, "parsed_ok": False})
+            rows = []
+        if not rows:
             log(f"no station rows read from {fname} (image report?)")
-    if rows:
-        cached = pd.concat([cached, pd.DataFrame(rows)], ignore_index=True)
-        cached.to_csv(LEVELS_LIVE_FILE, index=False)
-    return cached[cached["parsed_ok"].astype(bool)].drop(columns="parsed_ok")
+        new_rows += rows
+        new_files.append({"file": fname, "n_rows": len(rows)})
+        done.add(fname)
+
+    if new_files:
+        parsed = pd.concat([parsed, pd.DataFrame(new_files)], ignore_index=True)
+        parsed.to_csv(PARSED_FILES_FILE, index=False)
+    if new_rows:
+        rows = pd.concat([read_csv(STATION_ROWS_FILE),
+                          pd.DataFrame(new_rows, columns=FIELDS)], ignore_index=True)
+        prune_station_rows(rows).to_csv(STATION_ROWS_FILE, index=False)
+    log(f"DMC: {len(new_files)} new water-level reports, {len(new_rows)} station rows")
+
+
+def prune_station_rows(rows):
+    t = pd.to_datetime(rows["timestamp"], errors="coerce")
+    keep = t >= t.max() - STATION_KEEP
+    newest = t.groupby(rows["station"]).transform("max")
+    return rows[keep | (t == newest)]
 
 
 # --------------------------------------------------------------------------
 # IMERG
 # --------------------------------------------------------------------------
-
-def imerg_last_time():
-    """Start (UTC) of the newest half-hour already stored."""
-    if IMERG_LIVE_FILE.exists():
-        live = pd.read_csv(IMERG_LIVE_FILE, usecols=["timestamp_utc"])
-        if len(live):
-            return pd.Timestamp(live["timestamp_utc"].max())
-    newest = sorted(IMERG_DIR.glob("imerg_early_*.csv"))[-1]
-    return pd.Timestamp(pd.read_csv(newest, usecols=["timestamp_utc"])
-                        ["timestamp_utc"].max())
-
 
 def opendap_url(granule):
     for u in granule["umm"].get("RelatedUrls", []):
@@ -173,21 +179,35 @@ def read_subset(session, url):
         except Exception as exc:  # noqa: BLE001 - retried, then reported
             last_err = exc
             time.sleep(2 * attempt)
-    raise RuntimeError(f"{url}: {last_err}")
+    log(f"IMERG file failed: {url}: {last_err}")
+    return None
 
 
-def update_imerg():
+def earthdata_login():
+    """NASA Earthdata login: from EARTHDATA_USERNAME / EARTHDATA_PASSWORD
+    (GitHub secrets) if set, else the local ~/.netrc."""
     import earthaccess
 
-    start = imerg_last_time() + STEP
-    now = pd.Timestamp.now(tz="UTC").tz_localize(None)
-    if now - start < STEP:
-        return
+    strategy = "environment" if os.environ.get("EARTHDATA_USERNAME") else "netrc"
     with contextlib.redirect_stdout(io.StringIO()):
-        earthaccess.login(strategy="all")
+        auth = earthaccess.login(strategy=strategy)
+    if not auth or not auth.authenticated:
+        raise RuntimeError(f"Earthdata login failed ({strategy})")
+
+
+def update_imerg(now_utc):
+    import earthaccess
+
+    imerg = read_csv(IMERG_FILE)
+    start = pd.Timestamp(imerg["timestamp_utc"].max()) + STEP
+    if now_utc - start < STEP:
+        return
+
+    earthdata_login()
+    with contextlib.redirect_stdout(io.StringIO()):
         granules = earthaccess.search_data(
             short_name=SHORT_NAME, version=VERSION, count=-1,
-            temporal=(f"{start:%Y-%m-%dT%H:%M:%S}Z", f"{now:%Y-%m-%dT%H:%M:%S}Z"),
+            temporal=(f"{start:%Y-%m-%dT%H:%M:%S}Z", f"{now_utc:%Y-%m-%dT%H:%M:%S}Z"),
         )
     urls = [u for u in map(opendap_url, granules) if u]
     if not urls:
@@ -195,46 +215,30 @@ def update_imerg():
         return
 
     session = earthaccess.get_requests_https_session()
-    rows, n_bytes, failed = [], 0, 0
     with ThreadPoolExecutor(OPENDAP_WORKERS) as pool:
-        for result in pool.map(lambda u: _safe_read(session, u), urls):
-            if result is None:
-                failed += 1
-                continue
-            rows += result[0]
-            n_bytes += result[1]
+        results = list(pool.map(lambda u: read_subset(session, u), urls))
+    rows = [row for r in results if r for row in r[0]]
+    n_bytes = sum(r[1] for r in results if r)
+    failed = sum(r is None for r in results)
 
-    df = pd.DataFrame(rows, columns=["timestamp_utc", "station", "rate_mm_per_hr"])
-    df = df[pd.to_datetime(df["timestamp_utc"]) >= start]
-    df["rainfall_mm"] = df["rate_mm_per_hr"] * 0.5
-    df = df.sort_values(["timestamp_utc", "station"])
-    df.to_csv(IMERG_LIVE_FILE, mode="a", index=False,
-              header=not IMERG_LIVE_FILE.exists())
-    log(f"IMERG: {df['timestamp_utc'].nunique()} new half-hours "
-        f"({n_bytes / 1e6:.1f} MB downloaded, {failed} files failed)")
-
-
-def _safe_read(session, url):
-    try:
-        return read_subset(session, url)
-    except RuntimeError as exc:
-        log(f"IMERG file failed: {exc}")
-        return None
+    new = pd.DataFrame(rows, columns=["timestamp_utc", "station", "rate_mm_per_hr"])
+    new["rainfall_mm"] = new["rate_mm_per_hr"] * 0.5
+    out = (pd.concat([imerg, new], ignore_index=True)
+           .drop_duplicates(["timestamp_utc", "station"], keep="last")
+           .sort_values(["timestamp_utc", "station"]))
+    t = pd.to_datetime(out["timestamp_utc"])
+    out[t >= t.max() - IMERG_KEEP].to_csv(IMERG_FILE, index=False)
+    log(f"IMERG: {new['timestamp_utc'].nunique()} new half-hours "
+        f"({n_bytes / 1e6:.2f} MB downloaded, {failed} files failed)")
+    if failed:
+        raise RuntimeError(f"{failed} IMERG files failed")
 
 
 def rain_features(now_utc):
     """Rolling rain totals at the newest IMERG half-hour that the live
     system may use: at most now - LATENCY, as in training, or the newest
     stored one if IMERG is running late."""
-    since = now_utc - RAIN_HISTORY
-    parts = []
-    for path in sorted(IMERG_DIR.glob("imerg_early_*.csv"))[-2:] + [IMERG_LIVE_FILE]:
-        if path.exists():
-            df = pd.read_csv(path)
-            parts.append(df[pd.to_datetime(df["timestamp_utc"]) >= since])
-    df = (pd.concat(parts, ignore_index=True)
-          .drop_duplicates(["timestamp_utc", "station"], keep="last"))
-    totals = rolling_totals(to_wide(df))
+    totals = rolling_totals(to_wide(read_csv(IMERG_FILE)))
     data_end = min((now_utc - LATENCY).floor(STEP),
                    totals.dropna(how="all").index.max())
     out = totals.reindex([data_end])
@@ -257,8 +261,7 @@ def update_forecasts(now_utc):
         hourly.insert(0, "station", name)
         parts.append(hourly)
         time.sleep(0.5)
-    pd.concat(parts, ignore_index=True).to_csv(FORECAST_LIVE_FILE, index=False)
-    return load_forecasts(FORECAST_LIVE_FILE)
+    pd.concat(parts, ignore_index=True).to_csv(FORECAST_FILE, index=False)
 
 
 # --------------------------------------------------------------------------
@@ -309,6 +312,7 @@ def predict_all(rows):
     for hours in HORIZONS:
         p = predict(rows, hours, card)
         out[f"p_{hours}h"] = p["probability"].to_numpy()
+        out[f"threshold_{hours}h"] = p["threshold"].to_numpy()
         out[f"alert_{hours}h"] = p["alert"].to_numpy()
     out["confidence"] = p["confidence"].to_numpy()
     out["rain_24h_basin_mean"] = out["rain_24h_basin_mean"].round(1)
@@ -316,43 +320,160 @@ def predict_all(rows):
     return out
 
 
+def iso(t):
+    return None if pd.isna(t) else pd.Timestamp(t).isoformat()
+
+
+def num(v):
+    return None if pd.isna(v) else float(v)
+
+
+def write_outputs(out, now_utc, errors):
+    out.to_csv(LATEST_CSV, index=False)
+    # concat rather than append, so a log written with fewer columns
+    # (before the thresholds were logged) still lines up
+    log_df = pd.concat([read_csv(LOG_FILE), out], ignore_index=True)
+    log_df.to_csv(LOG_FILE, index=False)
+
+    card = load_card()
+    basins = []
+    for _, r in out.iterrows():
+        rules = card["horizons"]["12"]["basins"][r["basin"]]
+        basins.append({
+            "basin": r["basin"],
+            "confidence": r["confidence"],
+            "alert_rule": rules.get("alert_rule", "model"),
+            "report_time_sl": iso(r["report_time_sl"]),
+            "report_age_h": num(r["report_age_h"]),
+            "flood_now": None if pd.isna(r["flood_now"]) else int(r["flood_now"]),
+            "rain_24h_mm": num(r["rain_24h_basin_mean"]),
+            "forecast_next24h_mm": num(r["fc_rain_next24h"]),
+            "horizons": {
+                str(h): {"probability": num(r[f"p_{h}h"]),
+                         "threshold": num(r[f"threshold_{h}h"]),
+                         "alert": bool(r[f"alert_{h}h"])}
+                for h in HORIZONS
+            },
+        })
+    latest = {
+        "run_time_utc": iso(now_utc),
+        "run_time_sl": iso(now_utc + SL_UTC_OFFSET),
+        "imerg_data_end_utc": iso(out["imerg_data_end_utc"].iloc[0]),
+        "ok": not errors,
+        "errors": errors,
+        "basins": basins,
+    }
+    LATEST_JSON.write_text(json.dumps(latest, indent=2), encoding="utf-8")
+
+    log_df = pd.read_csv(LOG_FILE, parse_dates=["run_time_sl"])
+    recent = log_df[log_df["run_time_sl"] >= log_df["run_time_sl"].max()
+                    - pd.Timedelta(days=HISTORY_DAYS)]
+    history = [
+        {"run_time_sl": iso(r["run_time_sl"]), "basin": r["basin"],
+         **{f"p_{h}h": num(r[f"p_{h}h"]) for h in HORIZONS},
+         **{f"alert_{h}h": bool(r[f"alert_{h}h"]) for h in HORIZONS},
+         "rain_24h_mm": num(r["rain_24h_basin_mean"]),
+         "flood_now": None if pd.isna(r["flood_now"]) else int(r["flood_now"])}
+        for _, r in recent.iterrows()
+    ]
+    HISTORY_JSON.write_text(json.dumps(history), encoding="utf-8")
+
+
+def step(name, errors, fn, *args):
+    """Run one download step; a failure is recorded and the run goes on
+    with the data already stored."""
+    try:
+        fn(*args)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"{name}: {type(exc).__name__}: {exc}")
+        log(f"{name} FAILED")
+        traceback.print_exc()
+
+
+def seed():
+    """Build the live state from the full local datasets (run once, then
+    the pipeline keeps it up to date on its own)."""
+    LIVE_DIR.mkdir(parents=True, exist_ok=True)
+    final = pd.read_csv(ROOT / "data/final/water_levels.csv")
+    parts = [final]
+    ocr_file = ROOT / "data/intermediate/ocr_water_levels.csv"
+    if ocr_file.exists():
+        parts.append(pd.read_csv(ocr_file))
+    old_live = ROOT / "data/live/live_water_levels.csv"
+    if old_live.exists():
+        old = pd.read_csv(old_live)
+        parts.append(old[old["parsed_ok"].astype(bool)].drop(columns="parsed_ok"))
+    rows = pd.concat(parts, ignore_index=True)
+    rows = rows.drop_duplicates(["source_file", "station", "timestamp"])
+    rows = prune_station_rows(rows)[FIELDS]
+    rows.to_csv(STATION_ROWS_FILE, index=False)
+
+    files = set(final["source_file"]) | set(rows["source_file"])
+    old_index = ROOT / "data/live/dmc_live_reports.csv"
+    if old_index.exists():
+        files |= set(pd.read_csv(old_index)["file"])
+    pd.DataFrame({"file": sorted(files), "n_rows": np.nan}).to_csv(
+        PARSED_FILES_FILE, index=False)
+
+    imerg = [pd.read_csv(p) for p in sorted(IMERG_DIR.glob("imerg_early_*.csv"))[-2:]]
+    old_imerg = ROOT / "data/live/imerg_early_live.csv"
+    if old_imerg.exists():
+        imerg.append(pd.read_csv(old_imerg))
+    imerg = (pd.concat(imerg, ignore_index=True)
+             .drop_duplicates(["timestamp_utc", "station"], keep="last")
+             .sort_values(["timestamp_utc", "station"]))
+    t = pd.to_datetime(imerg["timestamp_utc"])
+    imerg[t >= t.max() - IMERG_KEEP].to_csv(IMERG_FILE, index=False)
+
+    for name in ["predictions_log.csv"]:
+        src = ROOT / "data/live" / name
+        if src.exists() and src.resolve() != (LIVE_DIR / name).resolve():
+            (LIVE_DIR / name).write_bytes(src.read_bytes())
+    log(f"seeded {LIVE_DIR}: {len(rows)} station rows, {len(files)} known "
+        f"reports, IMERG {t.max() - IMERG_KEEP} to {t.max()}")
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="Fetch new data and predict floods for every basin now")
     ap.add_argument("--offline", action="store_true",
                     help="skip downloads, use what is already stored")
+    ap.add_argument("--seed", action="store_true",
+                    help="build the live state from the full local datasets")
     args = ap.parse_args()
 
-    LIVE_DIR.mkdir(parents=True, exist_ok=True)
+    if args.seed:
+        seed()
+        return
+
     now_utc = pd.Timestamp.now(tz="UTC").tz_localize(None).floor("min")
+    errors = []
+    if not args.offline:
+        step("DMC reports", errors, update_dmc)
+        step("IMERG rain", errors, update_imerg, now_utc)
+        step("JMA forecast", errors, update_forecasts, now_utc)
 
-    if args.offline:
-        files = (list(pd.read_csv(REPORTS_LIVE_FILE)["file"])
-                 if REPORTS_LIVE_FILE.exists() else [])
-        forecasts = load_forecasts(FORECAST_LIVE_FILE)
-    else:
-        files = update_dmc()
-        update_imerg()
-        forecasts = update_forecasts(now_utc)
-
+    base = read_csv(STATION_ROWS_FILE)
     with contextlib.redirect_stdout(io.StringIO()):  # batch-script chatter
-        stations = load_station_levels(parse_live_reports(files))
+        stations = load_station_levels(base=base)
     recent = stations[stations["timestamp"] >= stations["timestamp"].max()
                       - pd.Timedelta(days=10)]
     labels = build_basin_labels(recent)
 
-    rows = live_rows(now_utc, recent, labels, rain_features(now_utc), forecasts)
+    rows = live_rows(now_utc, recent, labels, rain_features(now_utc),
+                     load_forecasts(FORECAST_FILE))
     out = predict_all(rows)
+    write_outputs(out, now_utc, errors)
 
-    out.to_csv(LATEST_FILE, index=False)
-    out.to_csv(LOG_FILE, mode="a", index=False, header=not LOG_FILE.exists(),
-               quoting=csv.QUOTE_MINIMAL)
-
-    show = out.drop(columns=["run_time_sl"]).copy()
-    show["imerg_data_end_utc"] = pd.to_datetime(show["imerg_data_end_utc"]).dt.strftime("%m-%d %H:%M")
+    show = out[["basin", "report_time_sl", "report_age_h", "flood_now",
+                "rain_24h_basin_mean", "fc_rain_next24h", "p_6h", "alert_6h",
+                "p_12h", "alert_12h", "p_24h", "alert_24h", "confidence"]].copy()
     show["report_time_sl"] = pd.to_datetime(show["report_time_sl"]).dt.strftime("%m-%d %H:%M")
-    log(f"Predictions at {now_utc + SL_UTC_OFFSET:%Y-%m-%d %H:%M} Sri Lanka time")
+    log(f"Predictions at {now_utc + SL_UTC_OFFSET:%Y-%m-%d %H:%M} Sri Lanka time, "
+        f"IMERG to {out['imerg_data_end_utc'].iloc[0]:%m-%d %H:%M} UTC")
     print(show.to_string(index=False), flush=True)
+    if errors:
+        sys.exit("Run finished with errors: " + "; ".join(errors))
 
 
 if __name__ == "__main__":
