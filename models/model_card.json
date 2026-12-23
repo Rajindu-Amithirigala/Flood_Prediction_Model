@@ -1,0 +1,256 @@
+{
+  "model": "pooled ensemble E: mean of logistic regression and gradient-boosted trees probabilities",
+  "frozen_at": "2026-12-23T04:12:12",
+  "fitted_on": "all labelled report times 2020-05 to 2026-12 (the 2026 test had already been used)",
+  "thresholds_from": "out-of-fold CV scores, 2020-2025, at a 5% false-alarm rate per basin",
+  "honest_check": "none yet: score the live forecasts logged from 2027 on before changing anything",
+  "features": [
+    "rain_6h_basin_mean",
+    "rain_24h_basin_mean",
+    "rain_48h_basin_mean",
+    "rain_7d_basin_mean",
+    "river_pct_max",
+    "river_pct_mean",
+    "river_frac_flooding",
+    "is_attanagalu_oya",
+    "is_gin_ganga",
+    "is_kalu_ganga",
+    "is_kelani_lower",
+    "is_kelani_upper",
+    "is_nilwala_ganga",
+    "river_pct_dunamale",
+    "river_pct_baddegama",
+    "river_pct_thawalama",
+    "river_pct_ellagawa",
+    "river_pct_kalawellawa",
+    "river_pct_magura",
+    "river_pct_putupaula",
+    "river_pct_ratnapura",
+    "river_pct_hanwella",
+    "river_pct_nagalagam_street",
+    "river_pct_deraniyagala",
+    "river_pct_glencourse",
+    "river_pct_holombuwa",
+    "river_pct_kitulgala",
+    "river_pct_norwood",
+    "river_pct_panadugama",
+    "river_pct_pitabeddara",
+    "river_pct_thalgahagoda",
+    "river_pct_urawa",
+    "river_rate_dunamale",
+    "river_rate_max",
+    "river_rate_baddegama",
+    "river_rate_thawalama",
+    "river_rate_ellagawa",
+    "river_rate_kalawellawa",
+    "river_rate_magura",
+    "river_rate_putupaula",
+    "river_rate_ratnapura",
+    "river_rate_hanwella",
+    "river_rate_nagalagam_street",
+    "river_rate_deraniyagala",
+    "river_rate_glencourse",
+    "river_rate_holombuwa",
+    "river_rate_kitulgala",
+    "river_rate_norwood",
+    "river_rate_panadugama",
+    "river_rate_pitabeddara",
+    "river_rate_thalgahagoda",
+    "river_rate_urawa",
+    "fc_rain_next6h",
+    "fc_rain_next12h",
+    "fc_rain_next24h"
+  ],
+  "log1p_columns": "applied inside prepare_features (train_pooled.py)",
+  "horizons": {
+    "6": {
+      "fitted_rows": 13857,
+      "fitted_floods": 2273,
+      "basins": {
+        "Attanagalu Oya": {
+          "model_threshold": 0.2159,
+          "cv_onset_pr_auc": 0.663,
+          "cv_recall_all": 0.984,
+          "cv_recall_onset": 0.857,
+          "cv_onset_floods": 21,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Gin Ganga": {
+          "model_threshold": 0.3485,
+          "cv_onset_pr_auc": 0.38,
+          "cv_recall_all": 0.972,
+          "cv_recall_onset": 0.679,
+          "cv_onset_floods": 28,
+          "alert_rule": "model",
+          "confidence": "medium"
+        },
+        "Kalu Ganga": {
+          "model_threshold": 0.4562,
+          "cv_onset_pr_auc": 0.664,
+          "cv_recall_all": 0.986,
+          "cv_recall_onset": 0.778,
+          "cv_onset_floods": 27,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kelani Lower": {
+          "model_threshold": 0.0636,
+          "cv_onset_pr_auc": 0.654,
+          "cv_recall_all": 0.992,
+          "cv_recall_onset": 0.929,
+          "cv_onset_floods": 14,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kelani Upper": {
+          "model_threshold": 0.1653,
+          "cv_onset_pr_auc": 0.155,
+          "cv_recall_all": 0.877,
+          "cv_recall_onset": 0.526,
+          "cv_onset_floods": 19,
+          "alert_rule": "rain_threshold",
+          "rain_column": "rain_24h_basin_mean",
+          "rain_threshold_mm": 40.6,
+          "cv_rain_recall_onset": 0.421,
+          "confidence": "low"
+        },
+        "Nilwala Ganga": {
+          "model_threshold": 0.4238,
+          "cv_onset_pr_auc": 0.235,
+          "cv_recall_all": 0.967,
+          "cv_recall_onset": 0.4,
+          "cv_onset_floods": 20,
+          "alert_rule": "model",
+          "confidence": "medium"
+        }
+      }
+    },
+    "12": {
+      "fitted_rows": 13760,
+      "fitted_floods": 2480,
+      "basins": {
+        "Attanagalu Oya": {
+          "model_threshold": 0.3137,
+          "cv_onset_pr_auc": 0.688,
+          "cv_recall_all": 0.97,
+          "cv_recall_onset": 0.795,
+          "cv_onset_floods": 39,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Gin Ganga": {
+          "model_threshold": 0.434,
+          "cv_onset_pr_auc": 0.558,
+          "cv_recall_all": 0.963,
+          "cv_recall_onset": 0.723,
+          "cv_onset_floods": 47,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kalu Ganga": {
+          "model_threshold": 0.4754,
+          "cv_onset_pr_auc": 0.773,
+          "cv_recall_all": 0.985,
+          "cv_recall_onset": 0.864,
+          "cv_onset_floods": 44,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kelani Lower": {
+          "model_threshold": 0.0909,
+          "cv_onset_pr_auc": 0.726,
+          "cv_recall_all": 0.992,
+          "cv_recall_onset": 0.957,
+          "cv_onset_floods": 23,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kelani Upper": {
+          "model_threshold": 0.2428,
+          "cv_onset_pr_auc": 0.13,
+          "cv_recall_all": 0.776,
+          "cv_recall_onset": 0.321,
+          "cv_onset_floods": 28,
+          "alert_rule": "rain_threshold",
+          "rain_column": "rain_24h_basin_mean",
+          "rain_threshold_mm": 40.1,
+          "cv_rain_recall_onset": 0.393,
+          "confidence": "low"
+        },
+        "Nilwala Ganga": {
+          "model_threshold": 0.5122,
+          "cv_onset_pr_auc": 0.208,
+          "cv_recall_all": 0.942,
+          "cv_recall_onset": 0.333,
+          "cv_onset_floods": 36,
+          "alert_rule": "model",
+          "confidence": "medium"
+        }
+      }
+    },
+    "24": {
+      "fitted_rows": 13723,
+      "fitted_floods": 2891,
+      "basins": {
+        "Attanagalu Oya": {
+          "model_threshold": 0.5128,
+          "cv_onset_pr_auc": 0.603,
+          "cv_recall_all": 0.883,
+          "cv_recall_onset": 0.5,
+          "cv_onset_floods": 90,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Gin Ganga": {
+          "model_threshold": 0.5571,
+          "cv_onset_pr_auc": 0.622,
+          "cv_recall_all": 0.919,
+          "cv_recall_onset": 0.649,
+          "cv_onset_floods": 94,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kalu Ganga": {
+          "model_threshold": 0.607,
+          "cv_onset_pr_auc": 0.786,
+          "cv_recall_all": 0.953,
+          "cv_recall_onset": 0.707,
+          "cv_onset_floods": 82,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kelani Lower": {
+          "model_threshold": 0.2204,
+          "cv_onset_pr_auc": 0.596,
+          "cv_recall_all": 0.921,
+          "cv_recall_onset": 0.721,
+          "cv_onset_floods": 43,
+          "alert_rule": "model",
+          "confidence": "high"
+        },
+        "Kelani Upper": {
+          "model_threshold": 0.3024,
+          "cv_onset_pr_auc": 0.14,
+          "cv_recall_all": 0.699,
+          "cv_recall_onset": 0.311,
+          "cv_onset_floods": 45,
+          "alert_rule": "rain_threshold",
+          "rain_column": "rain_24h_basin_mean",
+          "rain_threshold_mm": 39.4,
+          "cv_rain_recall_onset": 0.289,
+          "confidence": "low"
+        },
+        "Nilwala Ganga": {
+          "model_threshold": 0.657,
+          "cv_onset_pr_auc": 0.226,
+          "cv_recall_all": 0.88,
+          "cv_recall_onset": 0.151,
+          "cv_onset_floods": 73,
+          "alert_rule": "model",
+          "confidence": "medium"
+        }
+      }
+    }
+  }
+}

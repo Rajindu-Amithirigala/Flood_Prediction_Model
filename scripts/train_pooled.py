@@ -5,6 +5,7 @@ import pandas as pd
 
 from pathlib import Path
 
+from build_flood_labels import STATION_LABEL_BASIN
 from train_baselines import (
     FALSE_ALARM_RATE,
     HORIZONS,
@@ -22,6 +23,7 @@ TABLE_FILE = ROOT / "data/final/training_table.parquet"
 RESULTS_FILE = ROOT / "data/final/pooled_results.csv"
 
 KELANI = "Kelani Ganga"
+BASIN_NAMES = sorted(set(STATION_LABEL_BASIN.values()))
 
 # same four rain windows as the Kelani baselines, but each row's own basin
 RAIN_COLS = [
@@ -42,9 +44,11 @@ SUMMARY_PCT = ("river_pct_max", "river_pct_mean")
 FORECAST_COLS = ["fc_rain_next6h", "fc_rain_next12h", "fc_rain_next24h"]
 
 
-def load_table():
-    table = pd.read_parquet(TABLE_FILE)
-
+def prepare_features(table):
+    """Derived model inputs, the same for training and live use: basin
+    summaries of the gauges, a flag per basin (fixed list, so one live
+    basin still gets every column) and log1p on the skewed rain columns."""
+    table = table.copy()
     station_cols = [c for c in table.columns if c.startswith("river_pct_")
                     and c not in SUMMARY_PCT]
     table["river_pct_mean"] = table[station_cols].mean(axis=1)
@@ -53,16 +57,24 @@ def load_table():
 
     # basin base rates differ a lot (Kelani floods are rare), so each
     # model gets a basin indicator
-    basins = pd.get_dummies(table["basin"], prefix="is", dtype=float)
-    basins.columns = [c.lower().replace(" ", "_") for c in basins.columns]
-    table = pd.concat([table, basins], axis=1)
+    basin_cols = []
+    for basin in BASIN_NAMES:
+        col = "is_" + basin.lower().replace(" ", "_")
+        table[col] = (table["basin"] == basin).astype(float)
+        basin_cols.append(col)
 
-    table["episode_block"] = table["cv_fold"]
-    table["cv_fold"] = balanced_folds(table)
     for col in RAIN_COLS + FORECAST_COLS:
         table[col] = np.log1p(table[col])
     rate_cols = [c for c in table.columns if c.startswith("river_rate_")]
-    return table, list(basins.columns), station_cols, rate_cols
+    return table, basin_cols, station_cols, rate_cols
+
+
+def load_table():
+    table, basin_cols, station_cols, rate_cols = prepare_features(
+        pd.read_parquet(TABLE_FILE))
+    table["episode_block"] = table["cv_fold"]
+    table["cv_fold"] = balanced_folds(table)
+    return table, basin_cols, station_cols, rate_cols
 
 
 # Rain-only models train on rows where the basin is not flooding yet.
@@ -112,6 +124,12 @@ def feature_sets(basin_cols, station_cols, rate_cols):
 # is scored on 2026
 TEST_MODELS = [("logreg", "C"), ("hgb", "C")]
 
+# the ensemble averages the logreg and hgb probabilities on this feature
+# set. In CV it matched or beat the better of the two in most basins
+# (all basins, onset: 0.44 / 0.52 / 0.54 at 6 / 12 / 24 h vs 0.40 /
+# 0.50 / 0.51 for hgb E): the two models make different mistakes.
+ENSEMBLE_SET = "E"
+
 
 def evaluate_cv(table, basin_cols, station_cols, rate_cols, rng):
     # C adds each gauge's own level (% of its minor flood level), empty
@@ -133,6 +151,10 @@ def evaluate_cv(table, basin_cols, station_cols, rate_cols, rng):
                 scores[f"pooled_{model_name}_{set_name}"] = out_of_fold(
                     data, target, make_model, cols, ONSET_ONLY[set_name]
                 )
+        scores[f"pooled_ensemble_{ENSEMBLE_SET}"] = (
+            scores[f"pooled_logreg_{ENSEMBLE_SET}"]
+            + scores[f"pooled_hgb_{ENSEMBLE_SET}"]
+        ) / 2
 
         y = data[target].astype(int)
         onset = data["flood_now"] == 0
