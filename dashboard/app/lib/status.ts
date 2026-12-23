@@ -118,3 +118,19 @@ export function agoText(isoUtc: string, now: number): string {
   if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
   return `${Math.round(h / 24)} days ago`;
 }
+
+// one sentence for a river's state, e.g. on its card
+export function headline(b: BasinPrediction): string {
+  if (level(b) === "flooding") return "The river was above flood level at the last reading.";
+  const first = firstWarning(b);
+  if (first) return `Flooding is likely in the ${HORIZON_TEXT[first]}.`;
+  return "No flooding expected in the next 24 hours.";
+}
+
+// the outlook for one look-ahead, in words; while a river is flooding the
+// same answer means "still above flood level then" or "may be back below"
+export function outlookWord(b: BasinPrediction, h: Horizon): string {
+  const on = b.horizons[h].alert;
+  if (level(b) === "flooding") return on ? "Still flooding" : "May go down";
+  return on ? "Flood likely" : "No flood";
+}

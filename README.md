@@ -1,78 +1,153 @@
-# Kelani River Basin Flood Early-Warning System
+<p align="center">
+  <img src="dashboard/public/logo.png" alt="Flood Watch logo" width="110">
+</p>
 
-> **Status: Work in Progress.** This project is under active development. The data pipeline is partly complete, no model has been trained yet, and results, scope and design decisions described below may change.
+<h1 align="center">Flood Watch Sri Lanka</h1>
 
-## Overview
+<p align="center">
+  Flood early warning for six river basins in south-west Sri Lanka, updated every 3 hours.
+</p>
 
-This project aims to build a flood early-warning system for Sri Lanka, starting with the Kelani River basin. The research question is:
+> **Status: experimental.** The model is trained and frozen, and a live pipeline has run every
+> 3 hours since December 2026. This is a research project, **not an official warning service**.
+> Always follow the Disaster Management Centre (DMC), the Department of Meteorology and local
+> officials.
 
-> Given current and recent rainfall across the Kelani basin, can we predict whether flooding will occur within the next few hours or days?
+## What it does
 
-The long-term goal is a live data pipeline, a machine-learning prediction service, and an interactive risk map. The current phase is **building the training dataset**.
+For each river basin, Flood Watch answers one question every 3 hours:
+
+> Given the latest river levels, the rain that has fallen and the rain forecast, will this river
+> reach flood level in the next 6, 12 or 24 hours?
 
 ```text
-Live rainfall -> Rainfall features -> ML flood model -> Flood probability / warning -> Interactive product
+DMC river level reports ─┐
+NASA IMERG rainfall ─────┼─> features ─> frozen model ─> warnings ─> live-data branch ─> dashboard
+JMA rain forecast ───────┘
 ```
 
-## Data Sources
+## Basins covered
 
-| Source | Purpose | Status |
+| Basin | Stretch | Gauges |
 |---|---|---|
-| Disaster Management Centre (DMC), Sri Lanka | Historical water-level reports (PDF), used to derive flood labels | Collected and parsed |
-| NASA GPM IMERG (Early run, half-hourly) | Rainfall history and, later, near-real-time rainfall | Download in progress |
-| NSDI flood GIS data | Spatial validation | Planned |
+| Kelani Lower | Hanwella down to Colombo | Hanwella, Nagalagam Street |
+| Kelani Upper | Hill-country streams above Hanwella | Glencourse, Holombuwa, Deraniyagala, Kitulgala, Norwood |
+| Kalu Ganga | Ratnapura down to Kalutara | Ratnapura, Ellagawa, Kalawellawa, Putupaula, Magura |
+| Gin Ganga | Thawalama down to Baddegama | Thawalama, Baddegama |
+| Nilwala Ganga | Pitabeddara down to Matara | Urawa, Pitabeddara, Panadugama, Thalgahagoda |
+| Attanagalu Oya | Gampaha District | Dunamale |
 
-IMERG Early run is used for both training and live prediction so the model sees the same product in both settings.
+The Kelani is split in two because the two parts flood differently. The upper gauges spike a few
+hours after local rain, while Hanwella and Nagalagam Street rise slowly with the whole basin.
 
-## Progress So Far
+## Data sources
 
-### 1. Water-level dataset (DMC reports)
-- Scraped the DMC report index and downloaded the report PDFs (`scrape_dmc.py`, `download_dmc.py`).
-- Restricted the archive to 2020 onward and identified roughly 2,094 water-level reports.
-- Built a PDF table parser (`build_water_level_dataset.py`). It reads the actual table structure rather than raw text, detects column positions per file, and handles layout differences between report years and variant station names.
-- Extracted about 11,430 observations for the seven Kelani stations: Nagalagam Street, Hanwella, Glencourse, Kitulgala, Holombuwa, Deraniyagala and Norwood.
-
-### 2. Flood labels
-- Compared observed water levels against DMC minor and major flood thresholds to produce `flood_now` and `major_flood_now` labels, aggregated across the seven stations per report time (`build_flood_labels.py`).
-- Result: about 1,600 timestamped observations from May 2020 to August 2026, with roughly 8.6% flagged as flooding.
-- Grouped flood observations into 17 distinct flood episodes (`event_diagnostic.py`).
-
-### 3. Rainfall data (in progress)
-- Chose IMERG Early-run half-hourly data, read directly from NASA at the seven station locations, with only the needed pixels stored (`download_imerg.py`).
-- Validated the approach on a test week (27 Nov to 3 Dec 2025): heavy rain on 27 to 28 Nov followed by a dry spell, consistent with the recorded flood episode.
-- Running the full 2020 to 2026 download in Google Colab (`colab_imerg_cells.py`), because of home-network data limits. At the last check, 52 of the 76 required months were complete and the remainder still had to be downloaded.
-- Wrote the rainfall feature generator (`rainfall_features.py`): rolling rainfall totals over 0.5, 1, 3, 6, 12, 24 and 48 hours per station and basin-wide, with a 4-hour data-latency offset so that training matches live conditions.
-
-## Planned Work
-
-1. **Finish the rainfall download** and confirm all 76 months (May 2020 to August 2026) are present.
-2. **Build the training table** by aligning rainfall features with DMC report times (converting Sri Lanka time to UTC).
-3. **Create forecast targets** (`flood_next_Nh`) from the flood labels. The proposed approach leaves a target blank when no DMC report falls inside the window, because the outcome is unobserved. Main horizons proposed: 6, 12 and 24 hours, with 3 hours expected to have limited data. *This approach is not yet finalised.*
-4. **Add river-state features** (current level and trend) so that a rainfall-only model can be compared with a rainfall-plus-river-state model.
-5. **Train and evaluate baseline models**: Logistic Regression, Random Forest and XGBoost, using time-ordered train/test splits to avoid leakage, then assess whether temporal models are justified.
-6. **Live pipeline**: scheduled retrieval of near-real-time IMERG data, shared feature code for training and live use, and a prediction output for a dashboard or API.
-7. **Later improvements**: per-station labels, terrain data, satellite flood detection, and population exposure.
-
-## Known Limitations
-
-- DMC reports are irregular, roughly twice daily outside floods and more often during them, which limits short-horizon targets.
-- Flood events are few (17 episodes), so evaluation will be sensitive to how the data is split.
-- IMERG pixels are about 10 km wide, so small tributaries are only coarsely represented.
-- The live system will receive rainfall data about four hours old.
-- No model has been trained, so no performance claims can be made yet.
-
-## Repository Scripts
-
-| Script | Purpose |
+| Source | Used for |
 |---|---|
-| `scrape_dmc.py` | Scrapes the DMC report index |
-| `download_dmc.py` | Downloads report PDFs |
-| `build_water_level_dataset.py` | Extracts station observations from PDF tables |
-| `build_flood_labels.py` | Derives flood labels from thresholds |
-| `event_diagnostic.py` | Groups flood observations into episodes |
-| `download_imerg.py` | Extracts IMERG rainfall at the station locations |
-| `check_imerg.py` | Sanity checks on downloaded rainfall |
-| `rainfall_features.py` | Rolling rainfall features for training and live use |
-| `colab_imerg_cells.py` | Notebook cells for running the download on Colab |
+| [Disaster Management Centre](https://www.dmc.gov.lk), Sri Lanka | Water-level report PDFs (2020 onward): flood labels and current river state |
+| NASA GPM IMERG Early run (half-hourly, 0.1°) | Rain that has fallen, read at the gauge pixels with a 4-hour delay, the same in training and live use |
+| JMA forecast via the [Open-Meteo](https://open-meteo.com) Previous Runs API (CC BY 4.0) | Rain forecast for the next 6, 12 and 24 hours, using only runs issued before each report |
+| geoBoundaries (CC BY 4.0 / ODbL), OpenStreetMap (ODbL) | Dashboard map: island outline, districts, river courses |
 
-*Last updated: November 2026.*
+## The model
+
+- **Labels:** one row per basin and DMC report time. A basin is flooding if any of its gauges is
+  at or above the minor flood level. The targets are a flood at any report in the next 6, 12 or
+  24 hours.
+- **Model:** a single model for all basins. It averages a logistic regression and gradient-boosted
+  trees. The inputs are basin rain (6 h to 7 days), each gauge's level as a share of its flood
+  level, each gauge's rate of change, and the JMA forecast.
+- **Alerts:** each basin has its own threshold, set so that 5 % of no-flood report times would raise
+  an alarm. Kelani Upper uses a rain rule instead, alerting at about 40 mm of basin rain in
+  24 hours, because no model beat it there.
+- **Validation:** cross-validation on 2020–2025 in 5 time blocks shared by all basins, so a storm
+  is never in both training and validation. The 2026 hold-out test was used once
+  (23 Dec 2026) and is not used for tuning.
+
+The scores are onset PR-AUC (scored only while the basin is not yet flooding). The last column is
+the share of past flood onsets the 12-hour warning caught, using cross-validation:
+
+| Basin | 6 h | 12 h | 24 h | Caught at 12 h | Confidence |
+|---|---|---|---|---|---|
+| Kalu Ganga | 0.66 | 0.77 | 0.79 | 86 % | high |
+| Kelani Lower | 0.65 | 0.73 | 0.60 | 96 % | high |
+| Attanagalu Oya | 0.66 | 0.69 | 0.60 | 80 % | high |
+| Gin Ganga | 0.38 | 0.56 | 0.62 | 72 % | high from 12 h |
+| Nilwala Ganga | 0.24 | 0.21 | 0.23 | 33 % | medium |
+| Kelani Upper (rain rule) | – | – | – | 39 % | low |
+| **All basins** | **0.43** | **0.52** | **0.53** | | |
+
+Guessing scores about 0.01–0.04, and persistence (the river level now) scores 0.28 / 0.29 / 0.32.
+Full results, the history of each step and what did not help are in
+[docs/model_results.md](docs/model_results.md).
+
+## Live pipeline
+
+The GitHub Actions workflow [`live-predictions.yml`](.github/workflows/live-predictions.yml) runs
+every 3 hours, 30 minutes after the usual DMC report times. Each run:
+
+1. downloads any new DMC water-level reports and parses them;
+2. fetches IMERG Early as small OPeNDAP subsets (about 1.6 MB a day);
+3. fetches the JMA forecast in a single request with retries;
+4. builds the features and runs the frozen model in [`models/`](models);
+5. writes `latest.json`, `history.json` and a prediction log to the `live-data` branch. The branch
+   holds one force-pushed commit, so it stays small.
+
+NASA Earthdata credentials are read from the repository secrets `EARTHDATA_USERNAME` and
+`EARTHDATA_PASSWORD`. Every prediction is logged before its outcome is known, so the 2027
+monsoons can be scored honestly.
+
+Run it locally (Python 3.13):
+
+```bash
+pip install -r requirements-live.txt
+cd scripts
+python live_predict.py            # one live run, state in data/live
+python live_predict.py --offline  # use the local data only
+```
+
+## Dashboard
+
+[`dashboard/`](dashboard) is a Next.js site that only displays the results; it runs no model. The
+Overview has an interactive map of the island and a district finder, and there are pages for each
+river, the last two weeks, flood safety and how it works. See
+[dashboard/README.md](dashboard/README.md).
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| `scripts/scrape_dmc.py`, `download_dmc.py` | DMC report index and PDFs |
+| `scripts/build_water_level_dataset.py` | Gauge readings from the PDF tables |
+| `scripts/ocr_image_reports.py` | OCR for reports that are scanned images |
+| `scripts/report_rainfall.py` | Rain printed in the DMC reports (studied, not used by the model) |
+| `scripts/build_flood_labels.py`, `event_diagnostic.py` | Flood labels per basin, and flood episodes |
+| `scripts/download_imerg.py`, `rainfall_features.py` | IMERG rainfall and rolling rain features |
+| `scripts/download_forecasts.py`, `forecast_features.py` | JMA forecasts and forecast features |
+| `scripts/build_training_table.py` | Training table: labels, river state, rain and forecasts |
+| `scripts/train_baselines.py`, `train_pooled.py` | Kelani baselines and the pooled all-basin models |
+| `scripts/freeze_model.py`, `flood_model.py` | Freeze the chosen model, then load it and predict |
+| `scripts/live_predict.py` | The live pipeline |
+| `models/` | Frozen models (6, 12, 24 h) and `model_card.json` |
+| `docs/model_results.md` | All results |
+| `dashboard/` | The website |
+
+## Known limitations
+
+- DMC reports are irregular: about twice a day outside floods and more often during them.
+- Flood onsets are few (14 to 94 per basin and horizon), so the scores are uncertain.
+- An IMERG pixel is about 10 km across, too coarse for small streams. This is the main reason
+  Kelani Upper and Nilwala score poorly.
+- Live rainfall arrives about 4 hours late, and the JMA forecast is coarse (0.5°).
+- Model scores are not calibrated probabilities, so the dashboard shows only how close each
+  river is to its warning level.
+
+## Next steps
+
+1. Score the 2027 monsoons against the live prediction log, and change nothing before that.
+2. Switch the live forecast to ECMWF (AIFS), and retrain once about two seasons have been
+   archived. A better forecast is the largest remaining gain.
+
+## License
+
+[MIT](LICENSE). The data belongs to the sources listed above and is used under their terms.
