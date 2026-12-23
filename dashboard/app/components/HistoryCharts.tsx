@@ -4,6 +4,7 @@ import { useState } from "react";
 import { HORIZONS, type Horizon, type HistoryRow } from "../lib/data";
 import { slDate, slTime } from "../lib/format";
 import { useT } from "./LangProvider";
+import { useSlidePill } from "./SlidePill";
 
 const W = 320;
 const H = 130;
@@ -30,16 +31,18 @@ function closenessOf(r: HistoryRow, h: Horizon, lv: WarningLevel | null): number
 export default function HistoryCharts({ basins, rows }: { basins: ChartBasin[]; rows: HistoryRow[] }) {
   const t = useT();
   const [horizon, setHorizon] = useState<Horizon>("12");
+  const seg = useSlidePill<HTMLDivElement>(horizon);
   const times = rows.map((r) => ms(r.run_time_sl));
   const t0 = Math.min(...times);
   const t1 = Math.max(...times);
 
   return (
     <>
-      <div className="seg" role="group" aria-label={t.history.lookAria}>
+      <div className={`seg${seg.on ? " has-pill" : ""}`} ref={seg.ref} role="group" aria-label={t.history.lookAria}>
+        {seg.pill}
         <span className="seg-label">{t.history.lookingAhead}</span>
         {HORIZONS.map((h) => (
-          <button key={h} onClick={() => setHorizon(h)} aria-pressed={h === horizon}>
+          <button key={h} type="button" onClick={() => setHorizon(h)} aria-pressed={h === horizon}>
             {t.hours(h)}
           </button>
         ))}
