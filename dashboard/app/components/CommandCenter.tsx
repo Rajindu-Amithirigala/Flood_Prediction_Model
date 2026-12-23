@@ -15,6 +15,7 @@ import { Alert, Icon, StatusIcon, Wordmark } from "./Icons";
 import IslandMap, { HEAT, heatIndex, type MapMode } from "./IslandMap";
 import { useT } from "./LangProvider";
 import { Chip, Meter, Outlook } from "./RiverBits";
+import { useSlidePill } from "./SlidePill";
 
 type Box = [number, number, number, number];
 type Focus = { box: Box | "island" | "rivers"; n: number };
@@ -36,6 +37,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
   const [district, setDistrict] = useState<string | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
   const side = useRef<HTMLDivElement>(null);
+  const tabs = useSlidePill<HTMLDivElement>(mode);
 
   const fly = (box: Focus["box"]) => setFocus((f) => ({ box, n: (f?.n ?? 0) + 1 }));
   const reveal = () =>
@@ -148,7 +150,8 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
 
       {/* ---- centre: the map ---- */}
       <section className="cc-map" aria-label={t.overview.mapAria}>
-        <div className="cc-tabs" role="group" aria-label={t.overview.mapShows}>
+        <div className={`cc-tabs${tabs.on ? " has-pill" : ""}`} ref={tabs.ref} role="group" aria-label={t.overview.mapShows}>
+          {tabs.pill}
           {MODES.map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{t.overview.modes[m]}</button>
           ))}
