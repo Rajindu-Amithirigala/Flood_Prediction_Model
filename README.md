@@ -114,6 +114,16 @@ python live_predict.py --offline  # use the local data only
 results; it runs no model. It is written for people living near the rivers: plain words, no
 percentages, and clear steps to follow.
 
+<p align="center">
+  <img src="docs/screenshots/overview-en.png" alt="OyaCast overview in English: the map of the watched rivers, rain per river, how close each river is to a warning, and the river list" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview-si.png" alt="The same overview in Sinhala" width="445">
+  <img src="docs/screenshots/overview-ta.png" alt="The same overview in Tamil" width="445">
+</p>
+<p align="center"><sub>The overview in English, Sinhala and Tamil</sub></p>
+
 | Page | What it shows |
 |---|---|
 | **Overview** | Status at a glance, an interactive map of the island, rain per river, how close each river is to its warning level, warnings by day, and when the next update is due |
@@ -123,14 +133,40 @@ percentages, and clear steps to follow.
 | **About** | How it works, how often each river's warning caught past floods, and data credits |
 
 - **Map:** drag, pinch or use the buttons to move and zoom. Tap a river, gauge or district for
-  details, or find your district from the list. Each river's area glows from cyan to red as it
-  nears its warning level. Tabs switch to rain in the past or next 24 hours.
+  details, or search for your district in the list. Each river is coloured from cyan to red as
+  it nears its warning level, and gauges are marked as diamonds. Tabs switch to rain in the
+  past or next 24 hours, shown as a tag on each river that gets darker with more rain.
+- **Languages:** the whole site is available in English, Sinhala (සිංහල) and Tamil (தமிழ்).
+  See [Languages](#languages) below.
 - **Alerts:** amber means a flood warning (be ready), red means flooding now, and green means
   normal. Every status also has an icon and a label, so it never relies on colour alone. A
   notice appears when the data is late or a source failed to update.
 - **Design:** the OyaCast palette (Deep Midnight Navy, Oceanic Blue, Hydro Azure, Cyan Surge,
   Rain Mist and Warning Amber), Plus Jakarta Sans and Inter type, light and dark themes, and a
   layout that works on phones.
+
+### Languages
+
+Flood warnings only help if people can read them, so every part of the site can be shown in
+English, Sinhala or Tamil:
+
+- **Easy to find:** a language bar sits at the top right of every page (full width on phones).
+  One tap switches the page; the choice is saved in the browser, so the site opens in that
+  language next time.
+- **Everything is translated:** menus, headings, alerts, river and district names, towns and
+  gauges on the map, dates and month names, the safety steps and the ready-kit checklist. The
+  page language is also set for screen readers and search engines.
+- **Readable script:** Sinhala and Tamil use Noto Sans Sinhala and Noto Sans Tamil, with
+  slightly wider letter and line spacing so the letters don't crowd together.
+- **No extra load for others:** the Sinhala and Tamil fonts are only downloaded when that
+  language is on screen.
+- **Smooth switch:** the highlight slides to the chosen language and the page fades while it
+  redraws. The theme button switches light and dark with a circular reveal. Both animations
+  are turned off for anyone who has "reduce motion" set on their device.
+
+The translations are kept in one file per language, and a missing phrase stops the build, so
+no page can show a half-translated screen. They have not yet been checked by a native speaker;
+corrections are welcome.
 
 See [dashboard/README.md](dashboard/README.md) to run or host it.
 

@@ -1,4 +1,5 @@
 import { HORIZONS, type BasinPrediction, type Horizon } from "./data";
+import type { Dict } from "./i18n";
 
 export type Level = "flooding" | "warning" | "normal";
 
@@ -12,18 +13,6 @@ export function level(b: BasinPrediction): Level {
 export function firstWarning(b: BasinPrediction): Horizon | null {
   return HORIZONS.find((h) => b.horizons[h].alert) ?? null;
 }
-
-export const LEVEL_LABEL: Record<Level, string> = {
-  flooding: "Flooding now",
-  warning: "Flood warning",
-  normal: "Normal",
-};
-
-export const LEVEL_ICON: Record<Level, string> = {
-  flooding: "⚠",
-  warning: "⚠",
-  normal: "✓",
-};
 
 export const LEVEL_ORDER: Record<Level, number> = { flooding: 0, warning: 1, normal: 2 };
 
@@ -49,34 +38,34 @@ export function maxCloseness(b: BasinPrediction): number | null {
   return v.length ? Math.max(...v) : null;
 }
 
-export function closenessText(c: number | null): string {
-  if (c === null) return "Not enough data";
-  if (c >= 1) return "At the warning level";
-  if (c >= 0.7) return "Close to the warning level";
-  if (c >= 0.3) return "Below the warning level";
-  return "Far below the warning level";
+export function closenessText(c: number | null, t: Dict): string {
+  if (c === null) return t.closeness.none;
+  if (c >= 1) return t.closeness.at;
+  if (c >= 0.7) return t.closeness.close;
+  if (c >= 0.3) return t.closeness.below;
+  return t.closeness.far;
 }
 
-export function rainWord(mm: number | null): string {
-  if (mm === null) return "no data";
-  if (mm < 1) return "no rain";
-  if (mm < 10) return "light";
-  if (mm < 50) return "moderate";
-  if (mm < 100) return "heavy";
-  return "very heavy";
+export function rainWord(mm: number | null, t: Dict): string {
+  if (mm === null) return t.rain.noData;
+  if (mm < 1) return t.rain.noRain;
+  if (mm < 10) return t.rain.light;
+  if (mm < 50) return t.rain.moderate;
+  if (mm < 100) return t.rain.heavy;
+  return t.rain.veryHeavy;
 }
 
-export function rainText(mm: number | null): string {
-  if (mm === null) return "no data";
-  if (mm < 1) return "no rain";
-  return `${Math.round(mm)} mm (${rainWord(mm)})`;
+export function rainText(mm: number | null, t: Dict): string {
+  if (mm === null) return t.rain.noData;
+  if (mm < 1) return t.rain.noRain;
+  return t.rain.amount(Math.round(mm), rainWord(mm, t));
 }
 
 /** "about 9 in 10 floods" from the share of past floods caught */
-export function catchText(share: number | null | undefined): string | null {
+export function catchText(share: number | null | undefined, t: Dict): string | null {
   if (share === null || share === undefined) return null;
-  if (share >= 0.95) return "almost every flood";
-  return `about ${Math.max(1, Math.round(share * 10))} in 10 floods`;
+  if (share >= 0.95) return t.catchAll;
+  return t.catchSome(Math.max(1, Math.round(share * 10)));
 }
 
 // how much to trust a basin's warnings, from the share of past floods
@@ -90,47 +79,36 @@ export function trustLevel(share: number | null | undefined): Trust {
   return "poor";
 }
 
-export const TRUST_LABEL: Record<Trust, string> = {
-  good: "Reliable.",
-  fair: "Fairly reliable.",
-  poor: "Less reliable here: it misses many floods.",
-};
-
-export const HORIZON_TEXT: Record<Horizon, string> = {
-  "6": "next 6 hours",
-  "12": "next 12 hours",
-  "24": "next 24 hours",
-};
-
-// which data source an error from the pipeline belongs to, in plain words
-export function errorSource(error: string): string {
-  if (error.startsWith("DMC")) return "river level reports";
-  if (error.startsWith("IMERG")) return "satellite rainfall";
-  if (error.startsWith("JMA")) return "rain forecast";
-  return "some information";
+// which data source an error from the pipeline belongs to
+export type Source = "dmc" | "imerg" | "jma" | "other";
+export function errorSource(error: string): Source {
+  if (error.startsWith("DMC")) return "dmc";
+  if (error.startsWith("IMERG")) return "imerg";
+  if (error.startsWith("JMA")) return "jma";
+  return "other";
 }
 
-export function agoText(isoUtc: string, now: number): string {
+export function agoText(isoUtc: string, now: number, t: Dict): string {
   const min = Math.round((now - new Date(isoUtc + "Z").getTime()) / 60000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  if (min < 1) return t.ago.now;
+  if (min < 60) return t.ago.minutes(min);
   const h = Math.round(min / 60);
-  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
-  return `${Math.round(h / 24)} days ago`;
+  if (h < 48) return t.ago.hours(h);
+  return t.ago.days(Math.round(h / 24));
 }
 
 // one sentence for a river's state, e.g. on its card
-export function headline(b: BasinPrediction): string {
-  if (level(b) === "flooding") return "The river was above flood level at the last reading.";
+export function headline(b: BasinPrediction, t: Dict): string {
+  if (level(b) === "flooding") return t.headline.flooding;
   const first = firstWarning(b);
-  if (first) return `Flooding is likely in the ${HORIZON_TEXT[first]}.`;
-  return "No flooding expected in the next 24 hours.";
+  if (first) return t.headline.likely(t.horizon[first]);
+  return t.headline.none;
 }
 
 // the outlook for one look-ahead, in words; while a river is flooding the
 // same answer means "still above flood level then" or "may be back below"
-export function outlookWord(b: BasinPrediction, h: Horizon): string {
+export function outlookWord(b: BasinPrediction, h: Horizon, t: Dict): string {
   const on = b.horizons[h].alert;
-  if (level(b) === "flooding") return on ? "Still flooding" : "May go down";
-  return on ? "Flood likely" : "No flood";
+  if (level(b) === "flooding") return on ? t.outlook.stillFlooding : t.outlook.mayGoDown;
+  return on ? t.outlook.likely : t.outlook.none;
 }
