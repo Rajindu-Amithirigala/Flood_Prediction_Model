@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Alert, Icon } from "../components/Icons";
 import PageHead from "../components/PageHead";
 import { HORIZONS } from "../lib/data";
 import { catchText, trustLevel, TRUST_LABEL } from "../lib/status";
@@ -8,10 +9,10 @@ export const revalidate = 300;
 export const metadata: Metadata = { title: "About" };
 
 const FLOW = [
-  { icon: "📏", title: "River levels", text: "Water level reports from the Disaster Management Centre's river gauges." },
-  { icon: "🛰", title: "Satellite rain", text: "Rain measured from space by NASA's GPM satellites, every half hour." },
-  { icon: "☁", title: "Rain forecast", text: "The Japan Meteorological Agency's forecast for the next 24 hours." },
-  { icon: "🧮", title: "The model", text: "Compares today with floods from 2020 to 2025 and gives an outlook for 6, 12 and 24 hours ahead." },
+  { icon: "gauge", title: "River levels", text: "Water level reports from the Disaster Management Centre's river gauges." },
+  { icon: "satellite", title: "Satellite rain", text: "Rain measured from space by NASA's GPM satellites, every half hour." },
+  { icon: "cloud", title: "Rain forecast", text: "The Japan Meteorological Agency's forecast for the next 24 hours." },
+  { icon: "model", title: "The model", text: "Compares today with floods from 2020 to 2025 and gives an outlook for 6, 12 and 24 hours ahead." },
 ];
 
 export default async function About() {
@@ -30,21 +31,18 @@ export default async function About() {
         {FLOW.map((f, i) => (
           <li key={f.title}>
             <span className="flow-n">{i + 1}</span>
-            <span className="flow-icon" aria-hidden>{f.icon}</span>
+            <span className="flow-icon"><Icon name={f.icon} /></span>
             <strong>{f.title}</strong>
             <span>{f.text}</span>
           </li>
         ))}
       </ol>
 
-      <section className="card-block important">
-        <h2>Important</h2>
-        <p>
-          This is an experimental project, <strong>not an official warning</strong>. It can miss
-          floods and can give false alarms. Always follow warnings from the Disaster Management
-          Centre, the Department of Meteorology and local officials.
-        </p>
-      </section>
+      <Alert tone="warning" title="Important: this is not an official warning">
+        OyaCast is an experimental project. It can miss floods and can give false alarms. Always
+        follow warnings from the Disaster Management Centre, the Department of Meteorology and
+        local officials.
+      </Alert>
 
       {haveScores && (
         <section className="card-block">

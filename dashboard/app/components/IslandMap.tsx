@@ -5,12 +5,14 @@ import { BASIN_INFO } from "../lib/basins";
 import type { BasinPrediction } from "../lib/data";
 import { DISTRICTS, H, LABELS, OUTLINE, RIVERS, TOWNS, W, WATCH_BOX, basinBox, px, py } from "../lib/geo";
 import { riverName } from "../lib/load";
-import { LEVEL_ICON, LEVEL_LABEL, level, maxCloseness, rainText } from "../lib/status";
+import { LEVEL_LABEL, level, maxCloseness, rainText } from "../lib/status";
 
 // heat colour for how close a river is to its warning level
-export const HEAT = ["#19c37d", "#f2c53d", "#f5873a", "#e5484d"] as const;
+// far below (Cyan Surge) -> below -> close (Warning Amber) -> at the warning level
+export const HEAT = ["#00A3C4", "#7CC4A6", "#F59E0B", "#D93F3F"] as const;
 export function heatIndex(b: BasinPrediction): number | null {
-  if (level(b) !== "normal") return 3;
+  if (level(b) === "flooding") return 3;
+  if (level(b) === "warning") return 2;
   const c = maxCloseness(b);
   if (c === null) return null;
   return c >= 1 ? 3 : c >= 0.7 ? 2 : c >= 0.3 ? 1 : 0;
@@ -23,6 +25,14 @@ type Tip = { x: number; y: number; title: string; body: string };
 
 const ZOOM_MAX = 18; // times the whole-island view
 const ZOOM_MIN = 0.85;
+const HOME_PAD = 0.88; // how much of the map the rivers fill at the start
+// the start view: the rivers, with room at the top left for the district picker
+const HOME: [number, number, number, number] = [
+  WATCH_BOX[0] - (WATCH_BOX[2] - WATCH_BOX[0]) * 0.22,
+  WATCH_BOX[1] - (WATCH_BOX[3] - WATCH_BOX[1]) * 0.14,
+  WATCH_BOX[2],
+  WATCH_BOX[3],
+];
 const LABEL_ZOOM = 1.8; // river names appear from here
 const TOWN_ZOOM = 2.4; // small towns appear from here
 
@@ -58,7 +68,8 @@ export default function IslandMap({
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 640, h: 640 });
-  const [view, setView] = useState<View>(() => fitView(ISLAND, 640, 640, 0.94));
+  // start zoomed in on the six rivers we watch
+  const [view, setView] = useState<View>(() => fitView(HOME, 640, 640, HOME_PAD));
   const viewRef = useRef(view);
   viewRef.current = view;
   const base = Math.min(size.w / W, size.h / H) * 0.94; // k of the whole-island view
@@ -118,7 +129,7 @@ export default function IslandMap({
     [base, clamp]
   );
 
-  // follow the container's size; keep the whole island in view until the user moves the map
+  // follow the container's size; keep the rivers in view until the user moves the map
   const moved = useRef(false);
   useLayoutEffect(() => {
     const el = wrap.current!;
@@ -126,7 +137,7 @@ export default function IslandMap({
       const w = Math.round(e.contentRect.width);
       const h = Math.round(e.contentRect.height);
       setSize({ w, h });
-      if (!moved.current) setView(fitView(ISLAND, w, h, 0.94));
+      if (!moved.current) setView(fitView(HOME, w, h, HOME_PAD));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -137,8 +148,8 @@ export default function IslandMap({
     if (!focus) return;
     moved.current = true;
     const box =
-      focus.box === "island" ? ISLAND : focus.box === "rivers" ? WATCH_BOX : focus.box;
-    flyTo(fitView(box, size.w, size.h, focus.box === "island" ? 0.94 : 0.8));
+      focus.box === "island" ? ISLAND : focus.box === "rivers" ? HOME : focus.box;
+    flyTo(fitView(box, size.w, size.h, focus.box === "island" ? 0.94 : focus.box === "rivers" ? HOME_PAD : 0.8));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
@@ -291,7 +302,7 @@ export default function IslandMap({
             <stop offset="0%" className="sea-0" />
             <stop offset="100%" className="sea-1" />
           </radialGradient>
-          {[...HEAT, "#3b8ff0"].map((c, i) => (
+          {[...HEAT, "#0072CE"].map((c, i) => (
             <radialGradient key={c} id={`heat-${i}`}>
               <stop offset="0%" stopColor={c} stopOpacity={0.75} />
               <stop offset="45%" stopColor={c} stopOpacity={0.4} />
@@ -385,7 +396,7 @@ export default function IslandMap({
               onClick={(e) => {
                 e.stopPropagation();
                 moved.current = true;
-                flyTo(fitView(WATCH_BOX, size.w, size.h, 0.9));
+                flyTo(fitView(HOME, size.w, size.h, HOME_PAD));
               }}
             >
               <rect
@@ -467,7 +478,7 @@ export default function IslandMap({
                     className="basin-name"
                     style={{ strokeWidth: 4 * u }}
                   >
-                    {LEVEL_ICON[lv]} {label.text}
+                    {label.text}
                   </text>
                 )}
               </g>

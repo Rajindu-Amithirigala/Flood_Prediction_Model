@@ -3,8 +3,6 @@ import { HORIZONS, type BasinPrediction } from "../lib/data";
 import { slTime } from "../lib/format";
 import {
   headline,
-  LEVEL_ICON,
-  LEVEL_LABEL,
   TRUST_LABEL,
   catchText,
   trustLevel,
@@ -13,7 +11,8 @@ import {
   rainText,
 } from "../lib/status";
 import { basinId } from "../lib/load";
-import { Meter, Outlook } from "./RiverBits";
+import { Alert } from "./Icons";
+import { Chip, Meter, Outlook } from "./RiverBits";
 
 export default function RiverCard({ b }: { b: BasinPrediction }) {
   const info = BASIN_INFO[b.basin];
@@ -31,9 +30,7 @@ export default function RiverCard({ b }: { b: BasinPrediction }) {
             <h3>{info?.river ?? b.basin}</h3>
             {info && <p className="stretch">{info.stretch}</p>}
           </div>
-          <span className={`chip chip-${lv}`}>
-            <span aria-hidden>{LEVEL_ICON[lv]}</span> {LEVEL_LABEL[lv]}
-          </span>
+          <Chip b={b} />
         </header>
         <p className="river-headline">{headline(b)}</p>
         <span className="river-toggle" aria-hidden />
@@ -43,9 +40,9 @@ export default function RiverCard({ b }: { b: BasinPrediction }) {
       <Outlook b={b} />
 
       {flooding ? (
-        <p className="flood-callout">
-          <span aria-hidden>⚠</span> Stay away from flood water and follow official instructions.
-        </p>
+        <Alert tone="critical" icon="flood" title="Stay away from flood water">
+          Follow official instructions. In an emergency call <a href="tel:117">117</a>.
+        </Alert>
       ) : (
         <Meter b={b} />
       )}
