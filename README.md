@@ -93,6 +93,111 @@ Guessing scores about 0.01–0.04, and persistence (the river level now) scores 
 Full results, the history of each step and what did not help are in
 [docs/model_results.md](docs/model_results.md).
 
+## Architecture
+
+OyaCast has three parts. An **offline training pipeline** builds the dataset and freezes the model
+once. A **live pipeline** runs every 3 hours on GitHub Actions and uses that frozen model. The
+**dashboard** only reads what the live pipeline publishes.
+
+```mermaid
+flowchart LR
+  subgraph SRC["Data sources"]
+    DMC["DMC water-level<br/>report PDFs"]
+    IMERG["NASA GPM IMERG Early<br/>half-hourly rain"]
+    JMA["JMA rain forecast<br/>via Open-Meteo"]
+  end
+
+  subgraph TRAIN["Offline: build and train (run once)"]
+    direction TB
+    T1["Scrape and download reports<br/>scrape_dmc · download_dmc"]
+    T2["Parse tables, OCR image reports<br/>build_water_level_dataset · ocr_image_reports"]
+    T3["Flood labels per basin<br/>build_flood_labels"]
+    T4["Rain and forecast features<br/>rainfall_features · forecast_features"]
+    T5["Training table<br/>build_training_table"]
+    T6["Cross-validate and pick<br/>train_pooled"]
+    T7["Freeze model + thresholds<br/>freeze_model"]
+    T1 --> T2 --> T3 --> T5
+    T4 --> T5 --> T6 --> T7
+  end
+
+  MODEL[("models/<br/>6 h · 12 h · 24 h models<br/>+ model card")]
+
+  subgraph LIVE["Live: GitHub Actions, every 3 h"]
+    direction TB
+    L1["Fetch new data"]
+    L2["Build features<br/>same code as training"]
+    L3["Predict 6 / 12 / 24 h<br/>per-basin thresholds"]
+    L4["Write outputs"]
+    L1 --> L2 --> L3 --> L4
+  end
+
+  STATE[("live-data branch<br/>latest.json · history.json<br/>prediction log · recent data")]
+
+  subgraph WEB["Dashboard (Next.js)"]
+    direction TB
+    W1["Server reads JSON<br/>refreshed every 5 min"]
+    W2["Pages in English,<br/>Sinhala, Tamil"]
+    W1 --> W2
+  end
+
+  DMC --> T1
+  IMERG --> T4
+  JMA --> T4
+  T7 --> MODEL
+  DMC --> L1
+  IMERG --> L1
+  JMA --> L1
+  MODEL --> L3
+  STATE -- "previous state" --> L1
+  L4 --> STATE
+  STATE --> W1
+  W2 --> USERS(["People near the rivers"])
+```
+
+### One live run
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant GA as GitHub Actions
+  participant LP as live_predict.py
+  participant SRC as DMC · NASA IMERG · JMA
+  participant LD as live-data branch
+  participant DB as Dashboard
+
+  GA->>LD: check out the saved state
+  GA->>LP: run (login comes from repository secrets)
+  LP->>SRC: new DMC reports, IMERG subsets, JMA forecast
+  SRC-->>LP: data (a failed source is noted, the run carries on)
+  LP->>LP: parse reports, build features, run the frozen model
+  LP->>LD: latest.json, history.json, prediction log
+  GA->>LD: force-push one commit (keeps the branch small)
+  DB->>LD: read latest.json and history.json
+  DB-->>DB: show the status, with a notice if data is late or a source failed
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Training pipeline | [`scripts/`](scripts) | Turns DMC reports since 2020, IMERG rain and JMA forecasts into a labelled table, cross-validates, and freezes the chosen model |
+| Frozen model | [`models/`](models) | One model per horizon (6, 12, 24 h), plus a model card with each basin's alert threshold and rule |
+| Live pipeline | [`live_predict.py`](scripts/live_predict.py), [`live-predictions.yml`](.github/workflows/live-predictions.yml) | Fetches only the new data, rebuilds features with the training code, predicts, and logs every prediction before its outcome is known |
+| Live state | `live-data` branch | The latest outputs and the small rolling data the next run needs; one force-pushed commit |
+| Dashboard | [`dashboard/`](dashboard) | Reads the published JSON and explains it in plain language; runs no model and needs no keys |
+
+Design choices that keep it reliable:
+
+- **Same code in training and live use.** The live run calls the same feature functions as
+  training, with the same 4-hour IMERG delay and forecast runs issued before the report time, so
+  the model never sees data it would not have had.
+- **The model is frozen.** Live runs never retrain or retune, so the 2027 monsoons can be scored
+  honestly against the prediction log.
+- **Fails soft.** If one source is down, the run still predicts with what it has, records the
+  failure in `latest.json`, and the dashboard shows a notice instead of stale numbers.
+- **Small and free to run.** IMERG is read as small subsets around the gauges (about 1.6 MB a
+  day), and the state branch is squashed to one commit each run.
+- **Secrets stay in GitHub.** The NASA login is only in the repository's Actions secrets; the
+  code, the data and the dashboard hold no keys.
+
 ## Live pipeline
 
 The GitHub Actions workflow [`live-predictions.yml`](.github/workflows/live-predictions.yml) runs

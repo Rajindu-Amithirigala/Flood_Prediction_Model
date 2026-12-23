@@ -135,7 +135,7 @@ export default function IslandMap({
   // follow the container's size; keep the rivers in view until the user moves the map
   const moved = useRef(false);
   useLayoutEffect(() => {
-    const el = wrap.current!;
+    const el = svg.current!; // the drawing area only (on phones the key sits under it)
     const ro = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
       const h = Math.round(e.contentRect.height);
@@ -383,15 +383,6 @@ export default function IslandMap({
             </g>
           )}
 
-          {TOWNS.filter((tw) => tw.big || z >= TOWN_ZOOM).map((tw) => (
-            <g key={tw.name} className="town" pointerEvents="none">
-              <circle cx={px(tw.lon)} cy={py(tw.lat)} r={2.5 * u} />
-              <text x={px(tw.lon) + 5 * u} y={py(tw.lat) + 4 * u} fontSize={(tw.big ? 12 : 11) * u}>
-                {place(t, tw.name)}
-              </text>
-            </g>
-          ))}
-
           {basins.map((b) => {
             const lv = level(b);
             const info = BASIN_INFO[b.basin];
@@ -452,6 +443,16 @@ export default function IslandMap({
               </g>
             );
           })}
+          {/* town names sit above the gauges so they stay readable */}
+          {TOWNS.filter((tw) => tw.big || z >= TOWN_ZOOM).map((tw) => (
+            <g key={tw.name} className="town" pointerEvents="none">
+              <circle cx={px(tw.lon)} cy={py(tw.lat)} r={2.5 * u} />
+              <text x={px(tw.lon) + 5 * u} y={py(tw.lat) + 4 * u} fontSize={(tw.big ? 12 : 11) * u}>
+                {place(t, tw.name)}
+              </text>
+            </g>
+          ))}
+
           {(mode === "rain" || mode === "forecast") &&
             basins.map((b) => {
               const gs = (BASIN_INFO[b.basin]?.gauges ?? []).filter((g) => g.lat && g.lon);
