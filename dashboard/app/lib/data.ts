@@ -11,6 +11,12 @@ export type HorizonPrediction = {
   probability: number | null;
   threshold: number | null;
   alert: boolean;
+  // rain-rule basins: basin rain (mm in 24 h) that triggers the warning
+  rain_threshold_mm?: number | null;
+  // share of floods that began in 2020-2025 that the warning caught
+  // this far ahead (cross-validation), and how many floods that was
+  past_catch?: number | null;
+  past_floods?: number | null;
 };
 
 export type BasinPrediction = {
