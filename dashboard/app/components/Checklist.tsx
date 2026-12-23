@@ -23,7 +23,7 @@ export default function Checklist({ items }: { items: string[] }) {
   return (
     <div className="kit">
       <div className="kit-progress">
-        <span>{n === items.length ? "✓ Your kit is ready" : `${n} of ${items.length} ready`}</span>
+        <span>{n === items.length ? "Your kit is ready" : `${n} of ${items.length} ready`}</span>
         <div className="meter" aria-hidden>
           <div className="meter-fill" style={{ width: `${(n / items.length) * 100}%` }} />
         </div>

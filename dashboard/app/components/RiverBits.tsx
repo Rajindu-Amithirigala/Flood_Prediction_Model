@@ -1,5 +1,6 @@
 import { HORIZONS, type BasinPrediction } from "../lib/data";
-import { LEVEL_ICON, LEVEL_LABEL, closenessText, level, maxCloseness, outlookWord } from "../lib/status";
+import { StatusIcon, Icon } from "./Icons";
+import { LEVEL_LABEL, closenessText, level, maxCloseness, outlookWord } from "../lib/status";
 
 // small pieces shared by the map panel and the river cards
 
@@ -32,10 +33,10 @@ export function Outlook({ b }: { b: BasinPrediction }) {
       {HORIZONS.map((h) => {
         const on = b.horizons[h].alert;
         return (
-          <li key={h} className={on ? "on" : ""}>
+          <li key={h} className={on ? (level(b) === "flooding" ? "on on-flood" : "on") : ""}>
             <span className="outlook-when">Next {h} hours</span>
             <span className="outlook-what">
-              <span aria-hidden>{on ? "⚠" : "✓"}</span> {outlookWord(b, h)}
+              <Icon name={on ? (level(b) === "flooding" ? "flood" : "alert") : "check"} /> {outlookWord(b, h)}
             </span>
           </li>
         );
@@ -48,7 +49,7 @@ export function Chip({ b }: { b: BasinPrediction }) {
   const lv = level(b);
   return (
     <span className={`chip chip-${lv}`}>
-      <span aria-hidden>{LEVEL_ICON[lv]}</span> {LEVEL_LABEL[lv]}
+      <StatusIcon level={lv} /> {LEVEL_LABEL[lv]}
     </span>
   );
 }

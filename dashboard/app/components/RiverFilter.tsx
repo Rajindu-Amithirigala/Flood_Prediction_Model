@@ -30,7 +30,7 @@ export default function RiverFilter({ items }: { items: Item[] }) {
           <div key={i.key}>{i.node}</div>
         ))}
         {!shown.length && (
-          <p className="empty">{filter === "warn" ? "✓ No river is on warning right now." : "No rivers here."}</p>
+          <p className="empty">{filter === "warn" ? "No river is on warning right now." : "No rivers here."}</p>
         )}
       </div>
     </>

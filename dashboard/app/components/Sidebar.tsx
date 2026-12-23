@@ -2,46 +2,54 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Ago from "./Ago";
+import { Icon, Wordmark } from "./Icons";
 
-const ICONS: Record<string, string> = {
-  home: "M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9",
-  rivers: "M2 7c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 12.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2",
-  history: "M3 3v18h18M7 15l4-4 3 3 6-7",
-  safety: "M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6l-8-3ZM8.5 12l2.5 2.5 4.5-5",
-  about: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v6M12 7.5v.01",
-  collapse: "M15 6l-6 6 6 6",
-  phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2",
-};
-
-export function Icon({ name, className }: { name: keyof typeof ICONS | string; className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={`icon ${className ?? ""}`} aria-hidden>
-      <path d={ICONS[name]} />
-    </svg>
-  );
-}
+export { Icon } from "./Icons";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: "home" },
+  { href: "/", label: "Overview", icon: "nav-home" },
   { href: "/rivers", label: "Rivers", icon: "rivers" },
-  { href: "/history", label: "History", icon: "history" },
-  { href: "/safety", label: "Stay safe", icon: "safety" },
-  { href: "/about", label: "About", icon: "about" },
+  { href: "/history", label: "History", icon: "nav-history" },
+  { href: "/safety", label: "Stay safe", icon: "nav-safety" },
+  { href: "/about", label: "About", icon: "nav-about" },
 ];
 
 export function Logo() {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/logo.png" alt="" className="logo" width={38} height={38} />;
+  return <img src="/logo.png" alt="" className="logo" width={36} height={36} />;
+}
+
+type Theme = "light" | "dark";
+
+function ThemeButton({ className }: { className: string }) {
+  const [theme, setTheme] = useState<Theme>("light");
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  }, []);
+  const flip = () => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("theme", next);
+    setTheme(next);
+  };
+  const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <button type="button" className={className} onClick={flip} aria-label={label} title={label}>
+      <Icon name={theme === "dark" ? "sun" : "moon"} />
+    </button>
+  );
 }
 
 export default function Sidebar({
   warnings,
+  flooding,
   runTimeUtc,
   now,
 }: {
   warnings: number | null; // rivers with a warning or flooding; null when data failed
+  flooding: boolean;
   runTimeUtc: string | null;
   now: number;
 }) {
@@ -62,20 +70,46 @@ export default function Sidebar({
     });
   };
 
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const isAt = (p: string, href: string) => (href === "/" ? p === "/" : p.startsWith(href));
+  // the item picked last: follows a click at once, then the real page
+  const [picked, setPicked] = useState(path);
+  useEffect(() => setPicked(path), [path]);
+  const active = (href: string) => isAt(picked, href);
+
+  // a white tab slides to the picked item
+  const navRef = useRef<HTMLElement>(null);
+  const [pill, setPill] = useState<{ y: number; h: number } | null>(null);
+  const [animate, setAnimate] = useState(false); // not while the page first settles
+  useEffect(() => {
+    const t = setTimeout(() => setAnimate(true), 400);
+    return () => clearTimeout(t);
+  }, []);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const place = () => {
+      const el = nav.querySelector<HTMLElement>(".side-link.active");
+      if (!el) return setPill(null);
+      setPill({ y: el.offsetTop, h: el.offsetHeight });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [picked, small]);
   const status =
     warnings === null ? null : warnings === 0
       ? { cls: "ok", text: "All clear" }
-      : { cls: "bad", text: `${warnings} river${warnings === 1 ? "" : "s"} on warning` };
+      : { cls: flooding ? "bad" : "warn", text: `${warnings} river${warnings === 1 ? "" : "s"} on warning` };
 
   return (
     <>
       <aside className="side" aria-label="Main menu">
-        <Link href="/" className="side-brand">
+        <Link href="/" className="side-brand" aria-label="OyaCast home">
           <Logo />
           <span className="side-label">
-            <strong>Flood Watch</strong>
-            <small>Sri Lanka</small>
+            <Wordmark />
+            <small>Sri Lanka flood outlook</small>
           </span>
         </Link>
 
@@ -86,17 +120,26 @@ export default function Sidebar({
           </Link>
         )}
 
-        <nav className="side-nav">
+        <nav className={`side-nav${pill ? " has-pill" : ""}`} ref={navRef}>
+          {pill && (
+            <span
+              className={`side-pill${animate ? " moving" : ""}`}
+              style={{ transform: `translateY(${pill.y}px)`, height: pill.h }}
+              aria-hidden
+            />
+          )}
           {NAV.map((n) => (
             <Link
               key={n.href}
               href={n.href}
+              onClick={() => setPicked(n.href)}
               className={`side-link${active(n.href) ? " active" : ""}`}
               aria-current={active(n.href) ? "page" : undefined}
               title={n.label}
             >
               <Icon name={n.icon} />
               <span className="side-label">{n.label}</span>
+              <span className="side-mini" aria-hidden>{n.label}</span>
               {n.href === "/rivers" && warnings ? <span className="badge">{warnings}</span> : null}
             </Link>
           ))}
@@ -115,23 +158,29 @@ export default function Sidebar({
               Updated <Ago isoUtc={runTimeUtc} initialNow={now} />
             </p>
           )}
-          <button type="button" className="side-toggle" onClick={toggle} aria-label={small ? "Expand menu" : "Collapse menu"}>
-            <Icon name="collapse" />
-          </button>
+          <div className="side-buttons">
+            <ThemeButton className="side-toggle" />
+            <button type="button" className="side-toggle side-collapse" onClick={toggle} aria-label={small ? "Expand menu" : "Collapse menu"}>
+              <Icon name="collapse" />
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* phones: a top bar and a bottom tab bar */}
       <header className="topbar">
-        <Link href="/" className="side-brand">
+        <Link href="/" className="side-brand" aria-label="OyaCast home">
           <Logo />
-          <strong>Flood Watch</strong>
+          <Wordmark />
         </Link>
-        {status && (
-          <span className={`topbar-status ${status.cls}`}>
-            <span className="side-status-dot" aria-hidden /> {status.text}
-          </span>
-        )}
+        <div className="topbar-right">
+          {status && (
+            <span className={`topbar-status ${status.cls}`}>
+              <span className="side-status-dot" aria-hidden /> {status.text}
+            </span>
+          )}
+          <ThemeButton className="topbar-theme" />
+        </div>
       </header>
       <nav className="tabbar" aria-label="Main menu">
         {NAV.map((n) => (

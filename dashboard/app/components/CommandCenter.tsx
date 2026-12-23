@@ -8,7 +8,6 @@ import { slTime } from "../lib/format";
 import { DISTRICTS, basinBox } from "../lib/geo";
 import { basinId, riverName } from "../lib/load";
 import {
-  LEVEL_ICON,
   LEVEL_LABEL,
   closenessText,
   errorSource,
@@ -19,6 +18,7 @@ import {
   rainWord,
 } from "../lib/status";
 import Ago from "./Ago";
+import { Alert, Icon, StatusIcon, Wordmark } from "./Icons";
 import IslandMap, { HEAT, heatIndex, type MapMode } from "./IslandMap";
 import { Chip, Meter, Outlook } from "./RiverBits";
 
@@ -72,7 +72,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
     setSelected(null);
     setDistrict(name);
     const d = DISTRICTS.find((x) => x.name === name);
-    if (flyThere) fly(d ? d.box : "island");
+    if (flyThere) fly(d ? d.box : "rivers");
     if (name) reveal();
   };
 
@@ -90,23 +90,29 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
     <div className="cc">
       {/* ---- title + overall state ---- */}
       <header className="cc-title">
-        <h1>Flood<br /><span>Watch</span></h1>
-        <p className={`cc-state ${bad.length ? "bad" : "ok"}`} role={bad.length ? "alert" : undefined}>
-          <span className="cc-state-icon" aria-hidden>{bad.length ? "⚠" : "✓"}</span>
-          <span>
-            <strong>{bad.length ? `Flood warning${bad.length > 1 ? "s" : ""}: ${bad.map(riverName).join(", ")}` : "No flood warnings right now"}</strong>
-            <small>
-              {bad.length ? "Follow official instructions. Emergency: call 117." : "All six rivers expected to stay below flood level for 24 hours."}
-            </small>
-          </span>
-        </p>
+        <h1><Wordmark /></h1>
+        <p className="cc-tagline">Sri Lanka flood outlook</p>
+        {bad.length === 0 ? (
+          <Alert tone="success" title="No flood warnings right now">
+            All six rivers are expected to stay below flood level for the next 24 hours.
+          </Alert>
+        ) : (
+          <Alert
+            tone={bad.some((x) => level(x) === "flooding") ? "critical" : "warning"}
+            icon={bad.some((x) => level(x) === "flooding") ? "flood" : "alert"}
+            title={`Flood warning${bad.length > 1 ? "s" : ""}: ${bad.map(riverName).join(", ")}`}
+            role="alert"
+          >
+            Follow instructions from the DMC and local officials. Emergency: <a href="tel:117">117</a>.
+          </Alert>
+        )}
       </header>
 
       {/* ---- left column: quick numbers ---- */}
       <aside className="cc-left">
         <section className="panel">
           <div className="panel-head">
-            <h2><span className="ph-icon" aria-hidden>🌧</span> Rain, past 24 h</h2>
+            <h2><span className="ph-icon"><Icon name="rain" /></span> Rain, past 24 h</h2>
             <span className="panel-big">{wettest?.rain_24h_mm == null ? "—" : `${Math.round(wettest.rain_24h_mm)}`}<small> mm max</small></span>
           </div>
           <div className="bars" role="img" aria-label="Rain in the past 24 hours for each river">
@@ -126,8 +132,8 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
 
         <section className="panel">
           <div className="panel-head">
-            <h2><span className="ph-icon" aria-hidden>⚠</span> Rivers on warning</h2>
-            <span className={`tag ${bad.length ? "tag-bad" : "tag-ok"}`}>{bad.length ? "Act now" : "All clear"}</span>
+            <h2><span className="ph-icon"><Icon name="alert" /></span> Rivers on warning</h2>
+            <span className={`tag ${bad.length ? "tag-bad" : "tag-ok"}`}>{bad.length ? "Be ready" : "All clear"}</span>
           </div>
           <div className="warn-row">
             <span className="warn-n">{bad.length}<small> / {basins.length}</small></span>
@@ -177,10 +183,11 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
           onDistrict={(x) => (x ? pickDistrict(x, false) : setDistrict(null))}
         >
           <div className="map-find">
-            <label>
+            <label className="find-select">
+              <Icon name="pin" />
               <span className="sr-only">Find your district</span>
               <select value={district ?? ""} onChange={(e) => pickDistrict(e.target.value || null)}>
-                <option value="">📍 Find your district…</option>
+                <option value="">Find your district…</option>
                 {DISTRICT_NAMES.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
@@ -192,7 +199,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
       {/* ---- right column: gauges + rivers ---- */}
       <aside className="cc-right" ref={side}>
         <div className="rings">
-          <Ring value={basins.length - bad.length} total={basins.length} label="Rivers normal" color={bad.length ? "var(--critical)" : "var(--good)"} />
+          <Ring value={basins.length - bad.length} total={basins.length} label="Rivers normal" color={bad.some((x) => level(x) === "flooding") ? "var(--critical)" : bad.length ? "var(--warning)" : "var(--good)"} />
           <Ring value={sourcesOk} total={SOURCES.length} label="Data sources up" color={sourcesOk === SOURCES.length ? "var(--good)" : "var(--warning)"} />
         </div>
 
@@ -210,7 +217,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
               <p className="river-headline">{headline(b)}</p>
               <Outlook b={b} />
               {level(b) === "flooding" ? (
-                <p className="flood-callout"><span aria-hidden>⚠</span> Stay away from flood water and follow official instructions.</p>
+                <Alert tone="critical" icon="flood" title="Stay away from flood water">Follow official instructions.</Alert>
               ) : (
                 <Meter b={b} />
               )}
@@ -282,10 +289,10 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
           <span className="muted">now</span>
         </div>
         <div className="totals">
-          <Total icon="✓" cls="good" label="Normal" list={basins.filter((x) => level(x) === "normal")} />
-          <Total icon="⚠" cls="warn" label="Flood warning" list={basins.filter((x) => level(x) === "warning")} />
-          <Total icon="≋" cls="bad" label="Flooding now" list={basins.filter((x) => level(x) === "flooding")} />
-          <Total icon="?" cls="none" label="No river reading" list={basins.filter((x) => !x.report_time_sl)} note="Rain only" />
+          <Total icon="check" cls="good" label="Normal" list={basins.filter((x) => level(x) === "normal")} />
+          <Total icon="alert" cls="warn" label="Flood warning" list={basins.filter((x) => level(x) === "warning")} />
+          <Total icon="flood" cls="bad" label="Flooding now" list={basins.filter((x) => level(x) === "flooding")} />
+          <Total icon="question" cls="none" label="No river reading" list={basins.filter((x) => !x.report_time_sl)} note="Rain only" />
         </div>
       </section>
       </div>
@@ -318,13 +325,10 @@ function RiverRows({ basins, onPick }: { basins: BasinPrediction[]; onPick: (b: 
     <ul className="rrows">
       {basins.map((x) => {
         const lv = level(x);
-        const i = heatIndex(x);
         return (
           <li key={x.basin}>
             <button type="button" onClick={() => onPick(x.basin)} className={`rrow rrow-${lv}`}>
-              <span className="rrow-icon" style={{ background: i === null ? "var(--grid)" : `${HEAT[i]}22`, color: i === null ? "var(--text-secondary)" : HEAT[i] }} aria-hidden>
-                {LEVEL_ICON[lv]}
-              </span>
+              <span className={`rrow-icon ic-${lv}`}><StatusIcon level={lv} /></span>
               <span className="rrow-main">
                 <strong>{riverName(x)}</strong>
                 <small>{BASIN_INFO[x.basin]?.stretch}</small>
@@ -341,7 +345,7 @@ function RiverRows({ basins, onPick }: { basins: BasinPrediction[]; onPick: (b: 
 function Total({ icon, cls, label, list, note }: { icon: string; cls: string; label: string; list: BasinPrediction[]; note?: string }) {
   return (
     <div className={`total total-${cls}`}>
-      <span className="total-head"><span className="total-icon" aria-hidden>{icon}</span> {label}</span>
+      <span className="total-head"><span className="total-icon"><Icon name={icon} /></span> {label}</span>
       <strong>{list.length}<small> {list.length === 1 ? "river" : "rivers"}</small></strong>
       <span className="total-list">{list.length ? list.map(short).join(", ") : "—"}{list.length && note ? ` · ${note}` : ""}</span>
     </div>

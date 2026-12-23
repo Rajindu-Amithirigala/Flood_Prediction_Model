@@ -9,7 +9,7 @@ const TEXT: Record<Day, string> = {
   normal: "Normal all day",
   none: "No data",
 };
-const MARK: Record<Day, string> = { flooding: "≋", warning: "⚠", normal: "", none: "·" };
+const MARK: Record<Day, string> = { flooding: "", warning: "", normal: "", none: "" };
 
 // one row per river, one cell per day: the worst state seen that day
 export default function WarningCalendar({ rows, rivers }: { rows: HistoryRow[]; rivers: { basin: string; name: string }[] }) {
@@ -67,9 +67,9 @@ export default function WarningCalendar({ rows, rivers }: { rows: HistoryRow[]; 
       </table>
       <p className="calendar-key">
         <span><i className="day day-normal" /> Normal</span>
-        <span><i className="day day-warning">⚠</i> Flood warning</span>
-        <span><i className="day day-flooding">≋</i> River flooding</span>
-        <span><i className="day day-none">·</i> No data</span>
+        <span><i className="day day-warning" /> Flood warning</span>
+        <span><i className="day day-flooding" /> River flooding</span>
+        <span><i className="day day-none" /> No data</span>
       </p>
     </div>
   );

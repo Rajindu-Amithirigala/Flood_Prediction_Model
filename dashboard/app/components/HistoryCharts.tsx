@@ -77,10 +77,10 @@ export default function HistoryCharts({ basins, rows }: { basins: ChartBasin[]; 
                   <td>{slTime(r.run_time_sl)}</td>
                   <td>{basins.find((b) => b.basin === r.basin)?.name ?? r.basin}</td>
                   {HORIZONS.map((h) => (
-                    <td key={h}>{r[`alert_${h}h`] ? "⚠ warning" : "✓ normal"}</td>
+                    <td key={h}>{r[`alert_${h}h`] ? "Warning" : "Normal"}</td>
                   ))}
                   <td>{r.rain_24h_mm === null ? "—" : `${Math.round(r.rain_24h_mm)} mm`}</td>
-                  <td>{r.flood_now === 1 ? "⚠ flooding" : r.flood_now === 0 ? "normal" : "—"}</td>
+                  <td>{r.flood_now === 1 ? "Flooding" : r.flood_now === 0 ? "Normal" : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -129,7 +129,7 @@ function BasinChart({
   return (
     <div className="chart">
       <h3>{b.name}</h3>
-      <p className="chart-sub">{warned ? "⚠ Reached the warning level" : "✓ Stayed below the warning level"}</p>
+      <p className={`chart-sub${warned ? " warned" : ""}`}>{warned ? "Reached the warning level" : "Stayed below the warning level"}</p>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${b.name}: how close to a warning over the last two weeks`}>
         <rect x={PAD.left} width={W - PAD.left - PAD.right} y={PAD.top} height={y(1) - PAD.top} className="zone-warn" />
         {pts.filter((d) => d.r.flood_now === 1).map((d, i) => (
@@ -155,7 +155,7 @@ function BasinChart({
       {h && (
         <div className="tooltip" style={{ left: `${Math.min(80, Math.max(20, (x(h.ms) / W) * 100))}%` }}>
           <div className="tooltip-time">{slTime(h.r.run_time_sl)}</div>
-          <div>{h.r[alertKey] ? "⚠ Flood warning" : "✓ Below warning level"}</div>
+          <div>{h.r[alertKey] ? "Flood warning" : "Below warning level"}</div>
           {h.r.flood_now === 1 && <div>River was flooding</div>}
           <div className="muted">Rain, last 24 h: {h.r.rain_24h_mm === null ? "—" : `${Math.round(h.r.rain_24h_mm)} mm`}</div>
         </div>

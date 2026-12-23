@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Checklist from "../components/Checklist";
+import { Icon } from "../components/Icons";
 import PageHead from "../components/PageHead";
 
 export const metadata: Metadata = { title: "Stay safe" };
@@ -14,7 +15,7 @@ const NUMBERS = [
 const STEPS = [
   {
     when: "Before",
-    icon: "🎒",
+    icon: "bag",
     title: "When a warning is given",
     items: [
       "Move valuables, important documents and electrical items to a higher place.",
@@ -26,7 +27,7 @@ const STEPS = [
   },
   {
     when: "During",
-    icon: "🌊",
+    icon: "flood",
     title: "When the river floods",
     items: [
       "Leave when officials tell you to. Do not wait.",
@@ -38,7 +39,7 @@ const STEPS = [
   },
   {
     when: "After",
-    icon: "🏠",
+    icon: "home",
     title: "When the water goes down",
     items: [
       "Go home only when officials say it is safe.",
@@ -77,7 +78,7 @@ export default function Safety() {
             <span className="number-n">{x.n}</span>
             <span className="number-who">{x.who}</span>
             {x.note && <span className="number-note">{x.note}</span>}
-            <span className="number-call">Call ›</span>
+            <span className="number-call"><Icon name="phone" /> Call {x.n}</span>
           </a>
         ))}
       </section>
@@ -85,7 +86,7 @@ export default function Safety() {
       <section className="steps">
         {STEPS.map((s) => (
           <article key={s.when} className="step">
-            <p className="step-when"><span aria-hidden>{s.icon}</span> {s.when}</p>
+            <p className="step-when"><Icon name={s.icon} /> {s.when}</p>
             <h2>{s.title}</h2>
             <ul>
               {s.items.map((i) => <li key={i}>{i}</li>)}
