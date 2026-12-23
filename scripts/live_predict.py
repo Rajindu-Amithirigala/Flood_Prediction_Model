@@ -18,7 +18,11 @@ from build_flood_labels import build_basin_labels, load_station_levels
 from build_training_table import BASIN_NAMES, basin_key, basin_rain, river_features
 from build_water_level_dataset import FIELDS, parse_file
 from download_dmc import HEADERS, safe_filename
-from download_forecasts import fetch_station
+from download_forecasts import (
+    API as FORECAST_API,
+    MODEL as FORECAST_MODEL,
+    VARIABLES as FORECAST_VARIABLES,
+)
 from download_imerg import SHORT_NAME, STATIONS, VERSION, extract_point_values
 from flood_model import load_card, predict
 from forecast_features import HORIZONS as FORECAST_HORIZONS
@@ -255,12 +259,34 @@ def update_forecasts(now_utc):
     for the last 3 days and the next 2 (the same fields as training)."""
     start = (now_utc - pd.Timedelta(days=3)).strftime("%Y-%m-%d")
     end = (now_utc + pd.Timedelta(days=2)).strftime("%Y-%m-%d")
+    names = list(STATIONS)
+    # one request for every station (the API takes lists of coordinates
+    # and answers in the same order), retried: single connections from
+    # GitHub's runners sometimes time out
+    url = (f"{FORECAST_API}?latitude={','.join(str(STATIONS[n][0]) for n in names)}"
+           f"&longitude={','.join(str(STATIONS[n][1]) for n in names)}"
+           f"&models={FORECAST_MODEL}&timezone=GMT&hourly={FORECAST_VARIABLES}"
+           f"&start_date={start}&end_date={end}")
+    for attempt in range(1, RETRIES + 1):
+        try:
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+            data = response.json()
+            break
+        except requests.RequestException as exc:
+            if attempt == RETRIES:
+                raise
+            log(f"JMA forecast attempt {attempt} failed ({type(exc).__name__}), retrying")
+            time.sleep(15 * attempt)
+    if isinstance(data, dict):  # a single location comes back unwrapped
+        data = [data]
     parts = []
-    for name, (lat, lon) in STATIONS.items():
-        hourly = fetch_station(lat, lon, start, end)
+    for name, d in zip(names, data):
+        hourly = pd.DataFrame(d["hourly"])
         hourly.insert(0, "station", name)
+        hourly["grid_lat"] = d["latitude"]
+        hourly["grid_lon"] = d["longitude"]
         parts.append(hourly)
-        time.sleep(0.5)
     pd.concat(parts, ignore_index=True).to_csv(FORECAST_FILE, index=False)
 
 
