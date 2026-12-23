@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="dashboard/public/logo.png" alt="Flood Watch logo" width="110">
+  <img src="dashboard/public/logo.png" alt="OyaCast logo" width="110">
 </p>
 
-<h1 align="center">Flood Watch Sri Lanka</h1>
+<h1 align="center">OyaCast</h1>
 
 <p align="center">
-  Flood early warning for six river basins in south-west Sri Lanka, updated every 3 hours.
+  Sri Lanka flood prediction model: flood early warning for six river basins in south-west Sri Lanka, updated every 3 hours.
 </p>
 
 > **Status: experimental.** The model is trained and frozen, and a live pipeline has run every
@@ -15,7 +15,7 @@
 
 ## What it does
 
-For each river basin, Flood Watch answers one question every 3 hours:
+For each river basin, OyaCast answers one question every 3 hours:
 
 > Given the latest river levels, the rain that has fallen and the rain forecast, will this river
 > reach flood level in the next 6, 12 or 24 hours?
@@ -93,11 +93,13 @@ every 3 hours, 30 minutes after the usual DMC report times. Each run:
 5. writes `latest.json`, `history.json` and a prediction log to the `live-data` branch. The branch
    holds one force-pushed commit, so it stays small.
 
-NASA Earthdata credentials are read from the repository secrets `EARTHDATA_USERNAME` and
-`EARTHDATA_PASSWORD`. Every prediction is logged before its outcome is known, so the 2027
+The NASA Earthdata login is kept in the repository's GitHub Actions secrets and never appears in
+the code or the data. Every prediction is logged before its outcome is known, so the 2027
 monsoons can be scored honestly.
 
-Run it locally (Python 3.13):
+Run it locally (Python 3.13). A live run needs a free
+[NASA Earthdata](https://urs.earthdata.nasa.gov) account, set up as described in the
+[earthaccess](https://earthaccess.readthedocs.io) docs:
 
 ```bash
 pip install -r requirements-live.txt
@@ -108,10 +110,29 @@ python live_predict.py --offline  # use the local data only
 
 ## Dashboard
 
-[`dashboard/`](dashboard) is a Next.js site that only displays the results; it runs no model. The
-Overview has an interactive map of the island and a district finder, and there are pages for each
-river, the last two weeks, flood safety and how it works. See
-[dashboard/README.md](dashboard/README.md).
+[`dashboard/`](dashboard) is the OyaCast website, built with Next.js. It only displays the
+results; it runs no model. It is written for people living near the rivers: plain words, no
+percentages, and clear steps to follow.
+
+| Page | What it shows |
+|---|---|
+| **Overview** | Status at a glance, an interactive map of the island, rain per river, how close each river is to its warning level, warnings by day, and when the next update is due |
+| **Rivers** | One card per river: the 6, 12 and 24 hour outlook, closeness to a warning, rain, and how reliable the warning has been |
+| **History** | Warnings per river per day, and how close each river came, over the last two weeks |
+| **Stay safe** | Emergency numbers, what to do before, during and after a flood, and a ready-kit checklist |
+| **About** | How it works, how often each river's warning caught past floods, and data credits |
+
+- **Map:** drag, pinch or use the buttons to move and zoom. Tap a river, gauge or district for
+  details, or find your district from the list. Each river's area glows from cyan to red as it
+  nears its warning level. Tabs switch to rain in the past or next 24 hours.
+- **Alerts:** amber means a flood warning (be ready), red means flooding now, and green means
+  normal. Every status also has an icon and a label, so it never relies on colour alone. A
+  notice appears when the data is late or a source failed to update.
+- **Design:** the OyaCast palette (Deep Midnight Navy, Oceanic Blue, Hydro Azure, Cyan Surge,
+  Rain Mist and Warning Amber), Plus Jakarta Sans and Inter type, light and dark themes, and a
+  layout that works on phones.
+
+See [dashboard/README.md](dashboard/README.md) to run or host it.
 
 ## Repository
 
@@ -120,7 +141,6 @@ river, the last two weeks, flood safety and how it works. See
 | `scripts/scrape_dmc.py`, `download_dmc.py` | DMC report index and PDFs |
 | `scripts/build_water_level_dataset.py` | Gauge readings from the PDF tables |
 | `scripts/ocr_image_reports.py` | OCR for reports that are scanned images |
-| `scripts/report_rainfall.py` | Rain printed in the DMC reports (studied, not used by the model) |
 | `scripts/build_flood_labels.py`, `event_diagnostic.py` | Flood labels per basin, and flood episodes |
 | `scripts/download_imerg.py`, `rainfall_features.py` | IMERG rainfall and rolling rain features |
 | `scripts/download_forecasts.py`, `forecast_features.py` | JMA forecasts and forecast features |
