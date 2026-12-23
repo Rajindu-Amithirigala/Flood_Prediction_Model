@@ -156,6 +156,13 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{t.overview.modes[m]}</button>
           ))}
         </div>
+        <div className="map-find">
+          <DistrictPicker value={district} onChange={(n) => pickDistrict(n)} />
+          <button type="button" className="map-home" onClick={() => fly("rivers")} title={t.overview.zoomRivers}>
+            <Icon name="rivers" />
+            <span>{t.overview.zoomRivers}</span>
+          </button>
+        </div>
         <IslandMap
           basins={basins}
           mode={mode}
@@ -164,12 +171,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
           focus={focus}
           onSelect={(x) => (x ? pickRiver(x, false) : setSelected(null))}
           onDistrict={(x) => (x ? pickDistrict(x, false) : setDistrict(null))}
-        >
-          <div className="map-find">
-            <DistrictPicker value={district} onChange={(n) => pickDistrict(n)} />
-            <button type="button" onClick={() => fly("rivers")}>{t.overview.zoomRivers}</button>
-          </div>
-        </IslandMap>
+        />
       </section>
 
       {/* ---- right column: gauges + rivers ---- */}
