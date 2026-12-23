@@ -1,0 +1,14 @@
+# Packages for scripts/live_predict.py (GitHub Actions). scikit-learn must
+# stay at the version the models in models/ were saved with.
+scikit-learn==1.7.1
+joblib==1.5.1
+pandas==2.3.1
+numpy==2.3.2
+xarray==2026.9.0
+h5netcdf==1.8.1
+h5py==3.14.0
+earthaccess==0.19.0
+pdfplumber==0.11.10
+requests==2.32.5
+beautifulsoup4==4.14.3
+tqdm==4.70.0
