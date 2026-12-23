@@ -60,13 +60,18 @@ def clean_numeric(series):
     )
 
 
-def load_station_levels():
+def load_station_levels(extra=None):
+    """extra: more parsed station rows (same columns as INPUT_FILE), e.g.
+    reports the live pipeline downloaded after the dataset was built."""
     df = pd.read_csv(INPUT_FILE)
     if OCR_FILE.exists():
         ocr = pd.read_csv(OCR_FILE)
         print(f"Adding {len(ocr)} OCR station rows from "
               f"{ocr['source_file'].nunique()} image reports")
         df = pd.concat([df, ocr], ignore_index=True)
+    if extra is not None and len(extra):
+        extra = extra[~extra["source_file"].isin(set(df["source_file"]))]
+        df = pd.concat([df, extra], ignore_index=True)
     df = df[df["station"].isin(STATION_LABEL_BASIN)].copy()
     df["river"] = df["basin"]
     df["basin"] = df["station"].map(STATION_LABEL_BASIN)
