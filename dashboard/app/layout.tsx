@@ -64,7 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </Alert>
                 )}
                 {latest && ageH > STALE_AFTER_H && (
-                  <Alert tone="warning" icon="clock" title={t.notice.staleTitle(Math.round(ageH))}>
+                  <Alert tone="warning" title={t.notice.staleTitle(Math.round(ageH))}>
                     {t.notice.staleBody}
                   </Alert>
                 )}
