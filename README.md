@@ -38,6 +38,164 @@ is to its warning level, and the rain that has fallen and is forecast:
   <img src="docs/screenshots/river-prediction.png" alt="The overview with Nilwala River picked: no flood in the next 6, 12 or 24 hours, far below the warning level, 7 mm of rain in the past 24 hours and 8 mm forecast" width="900">
 </p>
 
+## Try it yourself
+
+There are three ways to try OyaCast, from quickest to most complete. You only need the first one to
+see the website with live predictions.
+
+| | What you get | What you need |
+|---|---|---|
+| [1. Run the dashboard](#1-run-the-dashboard) | The website with the latest live predictions | Git, Node.js 20.9 or newer |
+| [2. Run the model](#2-run-the-model) | Your own predictions on your computer | Git, Python 3.13 |
+| [3. See your predictions in the dashboard](#3-see-your-predictions-in-the-dashboard) | The website showing your own run | Steps 1 and 2 |
+
+### 1. Run the dashboard
+
+No account or key is needed. The site reads the published predictions from GitHub, so you need to be
+online.
+
+1. Install [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org) (20.9 or newer).
+2. Open a terminal and download the project:
+
+   ```bash
+   git clone https://github.com/Rajindu-Amithirigala/OyaCast-FloodPrediction.git
+   cd OyaCast-FloodPrediction
+   ```
+
+3. Install the dashboard's packages and start it:
+
+   ```bash
+   cd dashboard
+   npm install
+   npm run dev
+   ```
+
+4. Open <http://localhost:3000> in your browser.
+
+Things to try:
+
+- Click a river on the map or in the list to see its 6, 12 and 24 hour outlook.
+- Switch the map between flood status, past rain and forecast rain.
+- Search for a district with "Find your district".
+- Change the language at the top right, or switch to the dark theme.
+- Tick off the ready kit on the **Stay safe** page.
+
+Press `Ctrl + C` in the terminal to stop it.
+
+### 2. Run the model
+
+The trained model is already in [`models/`](models), so there is nothing to train.
+
+1. Install [Python 3.13](https://www.python.org/downloads/).
+2. In the main project folder (`OyaCast-FloodPrediction`), create a virtual environment and turn it
+   on.
+
+   Windows (PowerShell):
+
+   ```powershell
+   python -m venv env
+   env\Scripts\Activate.ps1
+   ```
+
+   macOS or Linux:
+
+   ```bash
+   python3.13 -m venv env
+   source env/bin/activate
+   ```
+
+3. Install the packages:
+
+   ```bash
+   pip install -r requirements-live.txt
+   ```
+
+4. Download the recent river and rain data the model needs. It is kept on the `live-data` branch:
+
+   ```bash
+   git clone --depth 1 --branch live-data https://github.com/Rajindu-Amithirigala/OyaCast-FloodPrediction.git data/live
+   ```
+
+5. Run the model on that data:
+
+   ```bash
+   cd scripts
+   python live_predict.py --offline
+   ```
+
+It prints one row per river basin. The main columns are:
+
+| Column | Meaning |
+|---|---|
+| `flood_now` | 1 if the river was at flood level in its latest report |
+| `rain_24h_basin_mean` | Rain in the past 24 hours (mm) |
+| `fc_rain_next24h` | Rain forecast for the next 24 hours (mm) |
+| `p_6h`, `p_12h`, `p_24h` | The model's score for each window. It is not a percentage chance |
+| `alert_6h`, `alert_12h`, `alert_24h` | `True` if the model gives a flood warning for that window |
+
+**To fetch new data first**, leave out `--offline`:
+
+```bash
+python live_predict.py
+```
+
+This downloads the newest river reports and rain forecast. New satellite rain also needs a free
+[NASA Earthdata](https://urs.earthdata.nasa.gov) account. Set your login in the same terminal before
+you run it, and never commit it:
+
+```powershell
+# Windows (PowerShell)
+$env:EARTHDATA_USERNAME = "your-username"
+$env:EARTHDATA_PASSWORD = "your-password"
+```
+
+```bash
+# macOS or Linux
+export EARTHDATA_USERNAME="your-username"
+export EARTHDATA_PASSWORD="your-password"
+```
+
+Without a NASA login the run still makes predictions from the rain data it already has, and ends
+with an `IMERG rain` error. That is expected.
+
+### 3. See your predictions in the dashboard
+
+1. In the main project folder, share your results on your own computer, and leave this running:
+
+   ```bash
+   python -m http.server 8000 --directory data/live
+   ```
+
+2. Open a second terminal in the `dashboard` folder. If the dashboard is already running, stop it
+   with `Ctrl + C`. Then start it with your data.
+
+   Windows (PowerShell):
+
+   ```powershell
+   $env:LIVE_DATA_URL = "http://localhost:8000"
+   npm run dev
+   ```
+
+   macOS or Linux:
+
+   ```bash
+   LIVE_DATA_URL=http://localhost:8000 npm run dev
+   ```
+
+3. Open <http://localhost:3000>. "Last update" now shows the time of your own run. After another
+   run, allow up to 5 minutes for the page to pick it up.
+
+### If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| PowerShell says running scripts is disabled | Run `Set-ExecutionPolicy -Scope Process RemoteSigned`, then turn the environment on again |
+| `pip install` fails, or the model does not load | Check that `python --version` shows 3.13. The package versions must match the ones the model was saved with |
+| `FileNotFoundError` for `water_levels.csv` | The live data is missing. Do step 4 of [Run the model](#2-run-the-model) |
+| `data/live` already exists | You have already downloaded the data. Delete the `data/live` folder to download it again |
+| Port 3000 is in use | Start the dashboard with `npm run dev -- -p 3001` and open <http://localhost:3001> |
+| The page says "Not updated for ... hours" | The last live run is late, or you are showing an older run of your own |
+
 ## Basins covered
 
 | Basin | Stretch | Gauges |
@@ -214,16 +372,7 @@ The NASA Earthdata login is kept in the repository's GitHub Actions secrets and 
 the code or the data. Every prediction is logged before its outcome is known, so the 2027
 monsoons can be scored honestly.
 
-Run it locally (Python 3.13). A live run needs a free
-[NASA Earthdata](https://urs.earthdata.nasa.gov) account, set up as described in the
-[earthaccess](https://earthaccess.readthedocs.io) docs:
-
-```bash
-pip install -r requirements-live.txt
-cd scripts
-python live_predict.py            # one live run, state in data/live
-python live_predict.py --offline  # use the local data only
-```
+To run it on your own computer, see [Run the model](#2-run-the-model).
 
 ## Dashboard
 
