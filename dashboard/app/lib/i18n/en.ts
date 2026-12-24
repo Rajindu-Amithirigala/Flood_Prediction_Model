@@ -155,7 +155,7 @@ export const en = {
     riversNormal: "Rivers normal",
     sourcesUp: "Data sources up",
     ringAria: (label: string, v: number, t: number) => `${label}: ${v} of ${t}`,
-    allRivers: "All rivers",
+    allRivers: "Back to all rivers",
     stayAway: "Stay away from flood water",
     followOfficial: "Follow official instructions.",
     forecastNext: "Forecast, next 24 h",
@@ -278,15 +278,15 @@ export const en = {
     numbersAria: "Emergency numbers",
     call: (n: string) => `Call ${n}`,
     numbers: [
-      { n: "117", who: "Disaster Management Centre", note: "Floods, landslides and other disasters" },
-      { n: "119", who: "Police emergency", note: "" },
+      { n: "117", who: "Disaster Management Centre", note: "Floods and landslides" },
+      { n: "119", who: "Police emergency", note: "Crime and accidents" },
       { n: "1990", who: "Suwa Seriya ambulance", note: "Free, island-wide" },
-      { n: "110", who: "Fire and rescue", note: "" },
+      { n: "110", who: "Fire and rescue", note: "Fires, trapped people" },
     ],
     steps: [
       {
         when: "Before",
-        icon: "bag",
+        icon: "box",
         title: "When a warning is given",
         items: [
           "Move valuables, important documents and electrical items to a higher place.",
@@ -298,7 +298,7 @@ export const en = {
       },
       {
         when: "During",
-        icon: "flood",
+        icon: "gauge",
         title: "When the river floods",
         items: [
           "Leave when officials tell you to. Do not wait.",
@@ -347,7 +347,7 @@ export const en = {
     flow: [
       { icon: "gauge", title: "River levels", text: "Water level reports from the Disaster Management Centre's river gauges." },
       { icon: "satellite", title: "Satellite rain", text: "Rain measured from space by NASA's GPM satellites, every half hour." },
-      { icon: "cloud", title: "Rain forecast", text: "The Japan Meteorological Agency's forecast for the next 24 hours." },
+      { icon: "rain", title: "Rain forecast", text: "The Japan Meteorological Agency's forecast for the next 24 hours." },
       { icon: "model", title: "The model", text: "Compares today with floods from 2020 to 2025 and gives an outlook for 6, 12 and 24 hours ahead." },
     ],
     notOfficialTitle: "Important: this is not an official warning",
