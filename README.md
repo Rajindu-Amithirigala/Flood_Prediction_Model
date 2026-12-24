@@ -13,6 +13,10 @@
   Sri Lanka flood prediction model: flood early warning for six river basins in south-west Sri Lanka, updated every 3 hours.
 </p>
 
+<p align="center">
+  <a href="https://oya-cast.vercel.app/"><strong>Open the live site: oya-cast.vercel.app</strong></a>
+</p>
+
 > **Status: experimental.** The model is trained and frozen, and a live pipeline has run every
 > 3 hours since December 2026. This is a research project, **not an official warning service**.
 > Always follow the Disaster Management Centre (DMC), the Department of Meteorology and local
@@ -40,8 +44,11 @@ is to its warning level, and the rain that has fallen and is forecast:
 
 ## Try it yourself
 
-There are three ways to try OyaCast, from quickest to most complete. You only need the first one to
-see the website with live predictions.
+To see the latest live predictions, open **<https://oya-cast.vercel.app/>**. There is nothing to
+install.
+
+To run OyaCast on your own computer, there are three steps, from quickest to most complete. You only
+need the first one to run the website with live predictions.
 
 | | What you get | What you need |
 |---|---|---|
