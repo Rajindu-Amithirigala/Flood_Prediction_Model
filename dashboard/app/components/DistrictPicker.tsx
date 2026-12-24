@@ -74,7 +74,6 @@ export default function DistrictPicker({ value, onChange }: { value: string | nu
           <Icon name="flood" /> {d.basins.length}
         </span>
       )}
-      {value === d.name && <Icon name="check" className="dp-tick" />}
     </li>
   );
 

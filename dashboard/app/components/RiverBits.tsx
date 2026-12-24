@@ -37,7 +37,7 @@ export function Outlook({ b, t }: { b: BasinPrediction; t: Dict }) {
           <li key={h} className={on ? (level(b) === "flooding" ? "on on-flood" : "on") : ""}>
             <span className="outlook-when">{t.outlook.next(h)}</span>
             <span className="outlook-what">
-              <Icon name={on ? (level(b) === "flooding" ? "flood" : "alert") : "check"} /> {outlookWord(b, h, t)}
+              {on && <Icon name={level(b) === "flooding" ? "flood" : "alert"} />} {outlookWord(b, h, t)}
             </span>
           </li>
         );
