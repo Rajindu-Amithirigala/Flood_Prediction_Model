@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { BASIN_INFO } from "../lib/basins";
 import type { BasinPrediction, HistoryRow } from "../lib/data";
 import { slDate, slTime } from "../lib/format";
@@ -184,7 +184,6 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
         <section className="panel grow">
           {b ? (
             <article className={`quick quick-${level(b)}`}>
-              <button type="button" className="back" onClick={() => setSelected(null)}>‹ {d ? t.district(place(t, d.name)) : t.overview.allRivers}</button>
               <header className="river-head">
                 <div>
                   <h3>{riverName(b, t)}</h3>
@@ -204,6 +203,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
                 <div><dt>{t.overview.forecastNext}</dt><dd>{rainText(b.forecast_next24h_mm, t)}</dd></div>
               </dl>
               <Link className="cta" href={`/rivers#${basinId(b.basin)}`}>{t.overview.fullDetails}</Link>
+              <button type="button" className="back" onClick={() => setSelected(null)}>‹ {d ? t.district(place(t, d.name)) : t.overview.allRivers}</button>
             </article>
           ) : d ? (
             <>
@@ -263,7 +263,7 @@ export default function CommandCenter({ basins, history, meta }: { basins: Basin
           <span className="muted">{t.overview.now}</span>
         </div>
         <div className="totals">
-          <Total icon="check" cls="good" label={t.level.normal} list={basins.filter((x) => level(x) === "normal")} />
+          <Total cls="good" label={t.level.normal} list={basins.filter((x) => level(x) === "normal")} />
           <Total icon="alert" cls="warn" label={t.level.warning} list={basins.filter((x) => level(x) === "warning")} />
           <Total icon="flood" cls="bad" label={t.level.flooding} list={basins.filter((x) => level(x) === "flooding")} />
           <Total icon="question" cls="none" label={t.overview.noReading} list={basins.filter((x) => !x.report_time_sl)} note={t.overview.rainOnly} />
@@ -287,36 +287,38 @@ function Ring({ value, total, label, color }: { value: number; total: number; la
   );
 }
 
-// each river as a small level gauge: how full it is towards its warning mark
+// each river as a small tank: the water rises towards the dashed warning line
 function RiverRows({ basins, onPick }: { basins: BasinPrediction[]; onPick: (b: string) => void }) {
   const t = useT();
   return (
-    <ul className="rrows">
+    <ul className="tanks">
       {basins.map((x, n) => {
         const lv = level(x);
-        const c = lv === "flooding" ? 1 : maxCloseness(x);
+        const c = lv === "flooding" ? 1.35 : Math.min(maxCloseness(x) ?? 0, 1);
         const hi = heatIndex(x);
-        const lit = c === null ? 0 : Math.max(1, Math.round(Math.min(c, 1) * 10));
         const tone = lv === "normal" ? (hi === null ? "var(--grid)" : HEAT[hi]) : lv === "warning" ? "var(--warning)" : "var(--critical)";
+        const close = lv === "flooding" ? t.level.flooding : closenessText(maxCloseness(x), t);
         return (
           <li key={x.basin}>
-            <button type="button" onClick={() => onPick(x.basin)} className={`rrow rrow-${lv}`}>
-              <span className="rrow-num" aria-hidden>{String(n + 1).padStart(2, "0")}</span>
-              <span className="rrow-main">
-                <span className="rrow-top">
-                  <strong>{riverName(x, t)}</strong>
-                  <span className={`rrow-status st-${lv}`}>
-                    {lv !== "normal" && <StatusIcon level={lv} />}
-                    {t.level[lv]}
-                  </span>
-                </span>
-                <small>{riverStretch(x, t)}</small>
-                <span className="rrow-gauge" title={lv === "flooding" ? t.level.flooding : closenessText(maxCloseness(x), t)}>
-                  {Array.from({ length: 10 }, (_, i) => <i key={i} style={i < lit ? { background: tone } : undefined} />)}
-                  <b aria-hidden />
-                </span>
+            <button
+              type="button"
+              onClick={() => onPick(x.basin)}
+              className={`tank tank-${lv}`}
+              title={`${riverStretch(x, t)} · ${close}`}
+              style={{ "--tone": tone, "--fill": Math.max(c, 0.08) } as CSSProperties}
+            >
+              <span className="tank-water" aria-hidden>
+                <svg viewBox="0 0 240 8" preserveAspectRatio="none">
+                  <path d="M0 4q15-6 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V8H0Z" />
+                </svg>
               </span>
-              <Icon name="arrow" className="rrow-go" />
+              <span className="tank-line" aria-hidden />
+              <strong>{riverName(x, t)}</strong>
+              <span className="tank-foot">
+                <span className={`tank-status st-${lv}`}><StatusIcon level={lv} /> {t.level[lv]}</span>
+                <span className="sr-only">{close}</span>
+                <span className="tank-num" aria-hidden>{String(n + 1).padStart(2, "0")}</span>
+              </span>
             </button>
           </li>
         );
@@ -325,11 +327,11 @@ function RiverRows({ basins, onPick }: { basins: BasinPrediction[]; onPick: (b: 
   );
 }
 
-function Total({ icon, cls, label, list, note }: { icon: string; cls: string; label: string; list: BasinPrediction[]; note?: string }) {
+function Total({ icon, cls, label, list, note }: { icon?: string; cls: string; label: string; list: BasinPrediction[]; note?: string }) {
   const t = useT();
   return (
     <div className={`total total-${cls}`}>
-      <span className="total-head"><span className="total-icon"><Icon name={icon} /></span> {label}</span>
+      <span className="total-head">{icon && <span className="total-icon"><Icon name={icon} /></span>} {label}</span>
       <strong>{list.length}<small> {t.riverCount(list.length)}</small></strong>
       <span className="total-list">{list.length ? list.map((x) => riverShort(x, t)).join(", ") : "—"}{list.length && note ? ` · ${note}` : ""}</span>
     </div>

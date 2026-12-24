@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Noto_Sans_Sinhala, Noto_Sans_Tamil, Plus_Jakarta_Sans } from "next/font/google";
+import { DM_Mono, Inter, Noto_Sans_Sinhala, Noto_Sans_Tamil, Plus_Jakarta_Sans } from "next/font/google";
 import { Alert } from "./components/Icons";
 import LangProvider from "./components/LangProvider";
 import Sidebar, { LangBar } from "./components/Sidebar";
@@ -10,6 +10,8 @@ import "./globals.css";
 
 // brand type: Plus Jakarta Sans for headings and the wordmark, Inter for everything else
 const inter = Inter({ subsets: ["latin"], variable: "--font-ui", display: "swap" });
+// the small step and list numbers
+const mono = DM_Mono({ subsets: ["latin"], weight: ["500"], variable: "--font-num", display: "swap", preload: false });
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-display", display: "swap" });
 // Sinhala and Tamil letters; browsers fetch these only for pages that use them
 const sinhala = Noto_Sans_Sinhala({ subsets: ["sinhala"], weight: ["400", "500", "600", "700"], variable: "--font-si", display: "swap", preload: false });
@@ -43,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const sources = latest ? [...new Set(latest.errors.map(errorSource))] : [];
 
   return (
-    <html lang={t.htmlLang} data-nav="small" data-theme="light" className={`${inter.variable} ${jakarta.variable} ${sinhala.variable} ${tamil.variable}`} suppressHydrationWarning>
+    <html lang={t.htmlLang} data-nav="small" data-theme="light" className={`${inter.variable} ${jakarta.variable} ${mono.variable} ${sinhala.variable} ${tamil.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
