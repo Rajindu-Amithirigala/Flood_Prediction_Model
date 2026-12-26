@@ -1,0 +1,227 @@
+{
+  "run_time_utc": "2026-12-26T14:22:00",
+  "run_time_sl": "2026-12-26T19:52:00",
+  "imerg_data_end_utc": "2026-12-26T02:00:00",
+  "ok": false,
+  "errors": [
+    "IMERG rain: ConnectionError: HTTPSConnectionPool(host='urs.earthdata.nasa.gov', port=443): Max retries exceeded with url: /api/users/find_or_create_token (Caused by NewConnectionError(\"HTTPSConnection(host='urs.earthdata.nasa.gov', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable\"))"
+  ],
+  "basins": [
+    {
+      "basin": "Attanagalu Oya",
+      "confidence": "high",
+      "alert_rule": "model",
+      "report_time_sl": "2026-12-26T18:30:00",
+      "report_age_h": 1.4,
+      "flood_now": 0,
+      "rain_24h_mm": 2.9,
+      "forecast_next24h_mm": 11.1,
+      "horizons": {
+        "6": {
+          "probability": 0.0009,
+          "threshold": 0.2159,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.857,
+          "past_floods": 21
+        },
+        "12": {
+          "probability": 0.0033,
+          "threshold": 0.3137,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.795,
+          "past_floods": 39
+        },
+        "24": {
+          "probability": 0.0074,
+          "threshold": 0.5128,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.5,
+          "past_floods": 90
+        }
+      }
+    },
+    {
+      "basin": "Gin Ganga",
+      "confidence": "high",
+      "alert_rule": "model",
+      "report_time_sl": "2026-12-26T18:30:00",
+      "report_age_h": 1.4,
+      "flood_now": 0,
+      "rain_24h_mm": 17.4,
+      "forecast_next24h_mm": 7.0,
+      "horizons": {
+        "6": {
+          "probability": 0.0012,
+          "threshold": 0.3485,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.679,
+          "past_floods": 28
+        },
+        "12": {
+          "probability": 0.0013,
+          "threshold": 0.434,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.723,
+          "past_floods": 47
+        },
+        "24": {
+          "probability": 0.0072,
+          "threshold": 0.5571,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.649,
+          "past_floods": 94
+        }
+      }
+    },
+    {
+      "basin": "Kalu Ganga",
+      "confidence": "high",
+      "alert_rule": "model",
+      "report_time_sl": "2026-12-26T18:30:00",
+      "report_age_h": 1.4,
+      "flood_now": 0,
+      "rain_24h_mm": 11.3,
+      "forecast_next24h_mm": 13.0,
+      "horizons": {
+        "6": {
+          "probability": 0.0017,
+          "threshold": 0.4562,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.778,
+          "past_floods": 27
+        },
+        "12": {
+          "probability": 0.0041,
+          "threshold": 0.4754,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.864,
+          "past_floods": 44
+        },
+        "24": {
+          "probability": 0.0169,
+          "threshold": 0.607,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.707,
+          "past_floods": 82
+        }
+      }
+    },
+    {
+      "basin": "Kelani Lower",
+      "confidence": "high",
+      "alert_rule": "model",
+      "report_time_sl": "2026-12-26T18:30:00",
+      "report_age_h": 1.4,
+      "flood_now": 0,
+      "rain_24h_mm": 7.9,
+      "forecast_next24h_mm": 9.4,
+      "horizons": {
+        "6": {
+          "probability": 0.0006,
+          "threshold": 0.0636,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.929,
+          "past_floods": 14
+        },
+        "12": {
+          "probability": 0.0012,
+          "threshold": 0.0909,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.957,
+          "past_floods": 23
+        },
+        "24": {
+          "probability": 0.0028,
+          "threshold": 0.2204,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.721,
+          "past_floods": 43
+        }
+      }
+    },
+    {
+      "basin": "Kelani Upper",
+      "confidence": "low",
+      "alert_rule": "rain_threshold",
+      "report_time_sl": "2026-12-26T18:30:00",
+      "report_age_h": 1.4,
+      "flood_now": 0,
+      "rain_24h_mm": 10.1,
+      "forecast_next24h_mm": 9.4,
+      "horizons": {
+        "6": {
+          "probability": 0.0016,
+          "threshold": 0.1653,
+          "alert": false,
+          "rain_threshold_mm": 40.6,
+          "past_catch": 0.421,
+          "past_floods": 19
+        },
+        "12": {
+          "probability": 0.007,
+          "threshold": 0.2428,
+          "alert": false,
+          "rain_threshold_mm": 40.1,
+          "past_catch": 0.393,
+          "past_floods": 28
+        },
+        "24": {
+          "probability": 0.0202,
+          "threshold": 0.3024,
+          "alert": false,
+          "rain_threshold_mm": 39.4,
+          "past_catch": 0.289,
+          "past_floods": 45
+        }
+      }
+    },
+    {
+      "basin": "Nilwala Ganga",
+      "confidence": "medium",
+      "alert_rule": "model",
+      "report_time_sl": "2026-12-26T18:30:00",
+      "report_age_h": 1.4,
+      "flood_now": 0,
+      "rain_24h_mm": 11.8,
+      "forecast_next24h_mm": 6.3,
+      "horizons": {
+        "6": {
+          "probability": 0.0071,
+          "threshold": 0.4238,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.4,
+          "past_floods": 20
+        },
+        "12": {
+          "probability": 0.0374,
+          "threshold": 0.5122,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.333,
+          "past_floods": 36
+        },
+        "24": {
+          "probability": 0.1335,
+          "threshold": 0.657,
+          "alert": false,
+          "rain_threshold_mm": null,
+          "past_catch": 0.151,
+          "past_floods": 73
+        }
+      }
+    }
+  ]
+}
